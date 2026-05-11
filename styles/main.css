@@ -1,0 +1,324 @@
+/* ============================================================
+   BANCO DE PREÇOS — Design System CSS
+   Paleta: #000923 | #F77709 | #CD480B | #FFFFFF
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+/* --- Base Reset & Dark Theme -------------------------------- */
+:root {
+    --bg-primary:    #000923;
+    --bg-surface:    #04123d;
+    --bg-card:       #061547;
+    --bg-sidebar:    #020d32;
+    --color-orange:  #F77709;
+    --color-red:     #CD480B;
+    --color-text:    #FFFFFF;
+    --color-muted:   #8da0cc;
+    --border-subtle: rgba(247, 119, 9, 0.25);
+    --radius-sm:     12px;
+    --radius-md:     20px;
+    --radius-lg:     28px;
+    --shadow-card:   0 4px 24px rgba(0, 0, 0, 0.45);
+    --shadow-glow:   0 0 20px rgba(247, 119, 9, 0.18);
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg-primary); }
+::-webkit-scrollbar-thumb { background: var(--color-orange); border-radius: 6px; }
+
+/* App background */
+.stApp {
+    background-color: var(--bg-primary) !important;
+    font-family: 'Inter', 'Clear Sans', -apple-system, sans-serif;
+    color: var(--color-text) !important;
+}
+
+/* Main block container padding */
+.block-container {
+    padding-top: 1.5rem !important;
+    padding-bottom: 2rem !important;
+    padding-left: 2rem !important;
+    padding-right: 2rem !important;
+    max-width: 100% !important;
+}
+
+/* ---- Sidebar ---------------------------------------------- */
+[data-testid="stSidebar"] {
+    background-color: var(--bg-sidebar) !important;
+    border-right: 1px solid var(--border-subtle);
+}
+
+[data-testid="stSidebar"] .block-container {
+    padding: 1.5rem 1.2rem !important;
+}
+
+[data-testid="stSidebar"] * {
+    color: var(--color-text) !important;
+}
+
+/* Sidebar title */
+[data-testid="stSidebar"] h1,
+[data-testid="stSidebar"] h2,
+[data-testid="stSidebar"] h3 {
+    color: var(--color-orange) !important;
+    font-size: 0.9rem !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.08em !important;
+    text-transform: uppercase;
+    margin-bottom: 0.4rem !important;
+}
+
+/* Sidebar divider */
+[data-testid="stSidebar"] hr {
+    border-color: var(--border-subtle) !important;
+    margin: 0.8rem 0 !important;
+}
+
+/* ---- Inputs & Controls ------------------------------------ */
+.stTextInput input,
+.stSelectbox select,
+.stMultiSelect [data-baseweb="select"],
+.stDateInput input,
+[data-baseweb="input"] input,
+[data-baseweb="select"] {
+    background-color: var(--bg-card) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: var(--radius-md) !important;
+    color: var(--color-text) !important;
+    padding: 0.5rem 1rem !important;
+}
+
+.stTextInput input:focus,
+[data-baseweb="input"] input:focus {
+    border-color: var(--color-orange) !important;
+    box-shadow: 0 0 0 2px rgba(247, 119, 9, 0.3) !important;
+}
+
+/* Multiselect tags */
+[data-baseweb="tag"] {
+    background-color: var(--color-orange) !important;
+    border-radius: 20px !important;
+    color: var(--bg-primary) !important;
+    font-weight: 600 !important;
+}
+
+/* Slider */
+[data-testid="stSlider"] [data-baseweb="slider"] [role="slider"] {
+    background-color: var(--color-orange) !important;
+}
+.stSlider [data-baseweb="slider"] div[style] {
+    background: linear-gradient(90deg, var(--color-orange), var(--color-red)) !important;
+}
+
+/* ---- Buttons ---------------------------------------------- */
+.stButton button {
+    background: linear-gradient(135deg, var(--color-orange), var(--color-red)) !important;
+    border: none !important;
+    border-radius: var(--radius-md) !important;
+    color: white !important;
+    font-weight: 600 !important;
+    padding: 0.5rem 1.5rem !important;
+    transition: all 0.2s ease !important;
+    box-shadow: 0 4px 15px rgba(247, 119, 9, 0.3) !important;
+}
+
+.stButton button:hover {
+    transform: translateY(-2px) !important;
+    box-shadow: 0 6px 20px rgba(247, 119, 9, 0.45) !important;
+}
+
+/* ---- Metric Cards ----------------------------------------- */
+[data-testid="stMetric"] {
+    background: var(--bg-card) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: var(--radius-lg) !important;
+    padding: 1.4rem 1.6rem !important;
+    box-shadow: var(--shadow-card) !important;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+[data-testid="stMetric"]:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-glow) !important;
+}
+
+[data-testid="stMetric"]::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 4px; height: 100%;
+    background: linear-gradient(180deg, var(--color-orange), var(--color-red));
+    border-radius: 4px 0 0 4px;
+}
+
+[data-testid="stMetricLabel"] {
+    color: var(--color-muted) !important;
+    font-size: 0.75rem !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.08em !important;
+    text-transform: uppercase !important;
+}
+
+[data-testid="stMetricValue"] {
+    color: var(--color-orange) !important;
+    font-size: 1.9rem !important;
+    font-weight: 700 !important;
+    line-height: 1.2 !important;
+}
+
+[data-testid="stMetricDelta"] {
+    font-size: 0.8rem !important;
+}
+
+/* ---- Dataframe / Table ------------------------------------ */
+[data-testid="stDataFrame"] {
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: var(--radius-md) !important;
+    overflow: hidden;
+    box-shadow: var(--shadow-card);
+}
+
+/* ---- Headings --------------------------------------------- */
+h1.dashboard-title {
+    font-family: 'Inter', sans-serif;
+    font-size: 2rem;
+    font-weight: 800;
+    background: linear-gradient(135deg, var(--color-orange), var(--color-red));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin: 0 !important;
+    padding: 10px 0 0 0 !important;
+    line-height: normal;
+    display: inline-block;
+}
+
+/* ---- Section Labels --------------------------------------- */
+.section-label {
+    color: var(--color-muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 0.6rem;
+    padding-left: 0.2rem;
+}
+
+/* ---- Status Badge ----------------------------------------- */
+.status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.25rem 0.8rem;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.status-mongo {
+    background: rgba(16, 185, 129, 0.15);
+    border: 1px solid rgba(16, 185, 129, 0.4);
+    color: #10b981;
+}
+
+.status-json {
+    background: rgba(247, 119, 9, 0.15);
+    border: 1px solid rgba(247, 119, 9, 0.4);
+    color: var(--color-orange);
+}
+
+/* ---- Plotly chart container -------------------------------- */
+.js-plotly-plot {
+    border-radius: var(--radius-md) !important;
+}
+
+/* ---- Tabs ------------------------------------------------- */
+[data-testid="stTab"] {
+    background: transparent !important;
+    color: var(--color-muted) !important;
+    border-bottom: 2px solid transparent !important;
+}
+
+[data-testid="stTab"][aria-selected="true"] {
+    color: var(--color-orange) !important;
+    border-bottom: 2px solid var(--color-orange) !important;
+    font-weight: 600 !important;
+}
+
+/* ---- Generic text ----------------------------------------- */
+p, label, span, li {
+    color: var(--color-text) !important;
+}
+
+/* Muted/helper text */
+small, .st-emotion-cache-nahz7x {
+    color: var(--color-muted) !important;
+}
+
+/* Hide hamburger & Streamlit watermark */
+#MainMenu { visibility: hidden; }
+footer { visibility: hidden; }
+
+/* ---- Spinner ---------------------------------------------- */
+.stSpinner > div {
+    border-color: var(--color-orange) !important;
+}
+
+/* ---- Expander --------------------------------------------- */
+[data-testid="stExpander"] {
+    background: var(--bg-card) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: var(--radius-md) !important;
+}
+
+/* ---- Info / Warning boxes --------------------------------- */
+[data-testid="stInfo"] {
+    background: rgba(247, 119, 9, 0.1) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: var(--radius-sm) !important;
+    color: var(--color-text) !important;
+}
+
+/* ---- Mobile Responsiveness --------------------------------- */
+@media (max-width: 768px) {
+    .block-container {
+        padding-left: 1rem !important;
+        padding-right: 1rem !important;
+        padding-top: 1rem !important;
+    }
+    
+    h1.dashboard-title {
+        font-size: 1.6rem !important;
+    }
+    
+    [data-testid="stMetric"] {
+        padding: 1rem !important;
+    }
+
+    [data-testid="stMetricValue"] {
+        font-size: 1.4rem !important;
+    }
+    
+    .status-badge {
+        float: left !important;
+        margin-top: 0.5rem;
+    }
+    
+    /* Login screen adjustments */
+    .login-container h2 {
+        font-size: 1.8rem !important;
+    }
+    
+    /* Header text wrapping */
+    .mobile-break {
+        display: block !important;
+        margin-top: 0.2rem;
+    }
+    .desktop-sep {
+        display: none !important;
+    }
+}
