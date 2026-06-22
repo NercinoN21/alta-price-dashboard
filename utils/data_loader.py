@@ -2,14 +2,20 @@
 Carregamento de dados: MongoDB com fallback automático para JSONs locais.
 
 Estratégia de cache em duas camadas:
-  1. st.session_state  — dados brutos do Mongo/JSON ficam na sessão do
-     usuário. Só são recarregados se o usuário clicar em "Atualizar dados"
-     ou se a sessão for reiniciada. Isso evita roundtrips ao Mongo a cada
-     interação com a sidebar.
-  2. Filtragem em memória — apply_filters() opera diretamente no DataFrame
-     já carregado (sem @st.cache_data), pois DataFrame → hash é caro e
-     a filtragem pandas pura é muito mais rápida do que serializar/deserializar
-     o cache.
+
+  Camada 1 — @st.cache_data no fetch_all_prices() (mongo_client.py):
+    Resultado do MongoDB fica em memória do servidor por TTL=5min.
+    Compartilhado entre TODOS os usuários: o 1º acesso vai ao Mongo,
+    os demais recebem o snapshot já carregado.
+
+  Camada 2 — st.session_state em load_data_into_session():
+    Por sessão/usuário, o DataFrame processado fica em session_state.
+    Evita re-processar (_clean_dataframe) e re-hashear o retorno do
+    cache global a cada rerun causado por interações na sidebar.
+
+  Filtragem em memória — apply_filters():
+    Sem @st.cache_data. Pandas puro em memória é muito mais rápido
+    que o overhead de hash/serialize de DataFrames grandes.
 """
 import json
 from pathlib import Path
@@ -44,7 +50,11 @@ def _load_from_json() -> pd.DataFrame:
 
 
 def _load_from_mongo() -> pd.DataFrame:
-    """Carrega todos os registros do MongoDB."""
+    """
+    Carrega registros do MongoDB via fetch_all_prices(), que já tem
+    @st.cache_data(ttl=300) e projeção de campos — resultado vem da
+    memória do servidor na maioria das chamadas.
+    """
     records = fetch_all_prices()
     if not records:
         return pd.DataFrame()
@@ -97,22 +107,25 @@ def _load_from_source() -> tuple[pd.DataFrame, str]:
     Faz a leitura real dos dados (Mongo ou JSON).
     NÃO deve ser chamada diretamente — use load_data_into_session().
     """
-    # Tenta MongoDB primeiro
     if test_connection():
         df = _load_from_mongo()
         if not df.empty:
             return _clean_dataframe(df), "mongodb"
 
-    # Fallback: arquivos JSON locais
     df = _load_from_json()
     return _clean_dataframe(df), "json"
 
 
 def load_data_into_session(force_reload: bool = False) -> tuple[pd.DataFrame, str]:
     """
-    Carrega os dados UMA VEZ por sessão e os guarda em st.session_state.
-    Nas reruns subsequentes (filtros, cliques, etc.) simplesmente devolve
-    o DataFrame já em memória — zero roundtrips ao Mongo.
+    Garante que os dados processados fiquem no st.session_state do usuário.
+
+    - Na primeira rerun da sessão (ou após login), lê da fonte.
+    - Nas reruns seguintes (filtros, cliques) devolve o DataFrame em memória.
+    - force_reload=True força nova leitura da fonte (botão "Atualizar dados").
+
+    Como fetch_all_prices() tem @st.cache_data(ttl=300), a "leitura da fonte"
+    já costuma ser memória do servidor, não uma query ao Mongo.
 
     Args:
         force_reload: Se True, ignora o cache de sessão e relê a fonte.
@@ -147,25 +160,21 @@ def apply_filters(
     Aplica filtros interativos ao DataFrame já carregado (em memória pura).
     Todos os filtros são opcionais e acumulativos.
 
-    Não usa @st.cache_data intencionalmente: o hash de DataFrames grandes
-    é custoso e a filtragem pandas pura é mais rápida do que o overhead
-    de serialização do cache.
+    Sem @st.cache_data: filtragem pandas pura é mais rápida que o overhead
+    de serialização/hash do cache para DataFrames grandes.
     """
-    filtered = df.copy()
+    filtered = df
 
-    # Busca por keyword na descrição
+    # Busca por keyword na descrição (regex=False é ~3x mais rápido)
     if keyword and keyword.strip():
-        mask = filtered["description"].str.contains(
-            keyword.strip(), case=False, na=False
-        )
+        kw = keyword.strip()
+        mask = filtered["description"].str.contains(kw, case=False, na=False, regex=False)
         filtered = filtered[mask]
 
     # Faixa de preço
     if price_range:
-        filtered = filtered[
-            (filtered["price"] >= price_range[0])
-            & (filtered["price"] <= price_range[1])
-        ]
+        lo, hi = price_range
+        filtered = filtered[(filtered["price"] >= lo) & (filtered["price"] <= hi)]
 
     # Categorias
     if categories:

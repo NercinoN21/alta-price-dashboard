@@ -1,6 +1,12 @@
 """
 MongoDB client para o dashboard Banco de Preços.
-Reutiliza a mesma lógica de configuração do loader.py do ETL.
+
+Otimizações implementadas:
+  - @st.cache_resource  : MongoClient singleton por processo — sem overhead de
+    handshake TCP a cada requisição. Compartilhado entre todos os usuários.
+  - Projeção explícita   : só os campos que o app usa são transferidos pelo fio.
+  - @st.cache_data(TTL) : resultado do fetch fica na memória do servidor;
+    múltiplos usuários simultâneos reutilizam o mesmo snapshot.
 """
 import os
 from pathlib import Path
@@ -13,6 +19,30 @@ from pymongo.errors import ConnectionFailure, ServerSelectionTimeoutError
 # Carrega o .env local da pasta do dashboard
 _DASHBOARD_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(_DASHBOARD_DIR / ".env")
+
+# ---------------------------------------------------------------------------
+# Campos projetados — apenas o que o app realmente usa:
+#   data_table  : description, codg_item, desc_ref, location, price,
+#                 und_val, und_med, preco_kg, match_score, year_month, source
+#   charts      : desc_ref, price, fornecedor (derivado de source), data_coleta
+#   metrics     : price
+#   sidebar     : desc_ref, fornecedor, location, price
+# ---------------------------------------------------------------------------
+_PROJECTION = {
+    "_id": 0,
+    "description": 1,
+    "codg_item": 1,
+    "desc_ref": 1,
+    "source": 1,
+    "location": 1,
+    "price": 1,
+    "year_month": 1,
+    "und_val": 1,
+    "und_med": 1,
+    "preco_kg": 1,
+    "match_score": 1,
+}
+
 
 def _get_mongo_config() -> tuple[str | None, str | None, str | None]:
     """Lê as variáveis de ambiente e retorna (uri, db_name, collection_name)."""
@@ -29,71 +59,94 @@ def _get_mongo_config() -> tuple[str | None, str | None, str | None]:
     return uri, db_name, collection_name
 
 
-def get_mongo_client() -> MongoClient | None:
-    """Tenta criar e validar um MongoClient. Retorna None se falhar."""
+@st.cache_resource(show_spinner=False)
+def _get_persistent_client() -> MongoClient | None:
+    """
+    Cria e mantém UM ÚNICO MongoClient por processo Streamlit.
+
+    @st.cache_resource persiste entre reruns e entre usuários diferentes.
+    Isso elimina o custo de handshake TCP/autenticação em cada requisição.
+    O pool interno do PyMongo (padrão: 100 conexões) cuida da concorrência.
+    """
     uri, _, _ = _get_mongo_config()
     if not uri:
         return None
     try:
-        client = MongoClient(uri, serverSelectionTimeoutMS=3000)
+        # maxPoolSize: conexões simultâneas; connectTimeoutMS: falha rápida
+        client = MongoClient(
+            uri,
+            serverSelectionTimeoutMS=3_000,
+            connectTimeoutMS=3_000,
+            socketTimeoutMS=10_000,
+            maxPoolSize=20,
+        )
         client.admin.command("ping")
         return client
     except (ConnectionFailure, ServerSelectionTimeoutError):
         return None
 
 
-@st.cache_data(ttl=60, show_spinner=False)
+def get_mongo_client() -> MongoClient | None:
+    """Retorna o cliente persistente (singleton por processo)."""
+    return _get_persistent_client()
+
+
+@st.cache_data(ttl=120, show_spinner=False)
 def test_connection() -> bool:
-    """Retorna True se a conexão com o MongoDB estiver ativa. Cache de 60s."""
-    client = get_mongo_client()
-    if client:
-        client.close()
+    """
+    Verifica se a conexão está ativa. Cache de 2 min para evitar pings
+    desnecessários a cada rerun.
+    """
+    client = _get_persistent_client()
+    if client is None:
+        return False
+    try:
+        client.admin.command("ping")
         return True
-    return False
+    except Exception:
+        return False
 
 
+@st.cache_data(ttl=300, show_spinner=False)
 def fetch_all_prices(filters: dict | None = None) -> list[dict]:
     """
-    Busca todos os documentos da coleção 'prices' no MongoDB,
-    aplicando filtros opcionais do tipo MongoDB query dict.
+    Busca documentos da coleção 'prices' com projeção explícita.
+
+    Cache de 5 min compartilhado entre TODOS os usuários:
+    o primeiro acesso vai ao Mongo; os demais recebem o snapshot em memória.
 
     Args:
         filters: Dicionário de filtros MongoDB (ex: {"source": "atacadao_api"})
 
     Returns:
-        Lista de dicionários com os dados dos preços.
+        Lista de dicionários com os campos projetados.
     """
-    uri, db_name, collection_name = _get_mongo_config()
-    client = get_mongo_client()
+    _, db_name, collection_name = _get_mongo_config()
+    client = _get_persistent_client()
     if not client:
         return []
 
     try:
-        db = client[db_name]
-        collection = db[collection_name]
+        collection = client[db_name][collection_name]
         query = filters or {}
-        cursor = collection.find(query, {"_id": 0})
+        # Projeção: reduz drasticamente o volume de dados transferidos
+        cursor = collection.find(query, _PROJECTION)
         return list(cursor)
     except Exception:
         return []
-    finally:
-        client.close()
 
 
 @st.cache_data(ttl=300, show_spinner=False)
 def get_collection_stats() -> dict:
-    """Retorna estatísticas básicas da coleção (total de documentos) com cache."""
-    uri, db_name, collection_name = _get_mongo_config()
-    client = get_mongo_client()
+    """Retorna estatísticas básicas da coleção (total de documentos). Cache 5 min."""
+    _, db_name, collection_name = _get_mongo_config()
+    client = _get_persistent_client()
     if not client:
         return {"total": 0, "connected": False}
 
     try:
-        db = client[db_name]
-        collection = db[collection_name]
-        total = collection.count_documents({})
+        collection = client[db_name][collection_name]
+        total = collection.estimated_document_count()  # mais rápido que count_documents({})
         return {"total": total, "connected": True}
     except Exception:
         return {"total": 0, "connected": False}
-    finally:
-        client.close()
