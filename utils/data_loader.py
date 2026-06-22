@@ -1,6 +1,15 @@
 """
 Carregamento de dados: MongoDB com fallback automático para JSONs locais.
-Usa @st.cache_data para evitar re-leituras desnecessárias.
+
+Estratégia de cache em duas camadas:
+  1. st.session_state  — dados brutos do Mongo/JSON ficam na sessão do
+     usuário. Só são recarregados se o usuário clicar em "Atualizar dados"
+     ou se a sessão for reiniciada. Isso evita roundtrips ao Mongo a cada
+     interação com a sidebar.
+  2. Filtragem em memória — apply_filters() opera diretamente no DataFrame
+     já carregado (sem @st.cache_data), pois DataFrame → hash é caro e
+     a filtragem pandas pura é muito mais rápida do que serializar/deserializar
+     o cache.
 """
 import json
 from pathlib import Path
@@ -83,14 +92,10 @@ def _clean_dataframe(df: pd.DataFrame) -> pd.DataFrame:
     return df.reset_index(drop=True)
 
 
-@st.cache_data(ttl=300, show_spinner=False)
-def load_data() -> tuple[pd.DataFrame, str]:
+def _load_from_source() -> tuple[pd.DataFrame, str]:
     """
-    Carregamento principal com cache de 5 minutos.
-    Retorna (DataFrame, fonte) onde fonte é 'mongodb' ou 'json'.
-
-    Returns:
-        tuple: (df, source_label)
+    Faz a leitura real dos dados (Mongo ou JSON).
+    NÃO deve ser chamada diretamente — use load_data_into_session().
     """
     # Tenta MongoDB primeiro
     if test_connection():
@@ -103,6 +108,32 @@ def load_data() -> tuple[pd.DataFrame, str]:
     return _clean_dataframe(df), "json"
 
 
+def load_data_into_session(force_reload: bool = False) -> tuple[pd.DataFrame, str]:
+    """
+    Carrega os dados UMA VEZ por sessão e os guarda em st.session_state.
+    Nas reruns subsequentes (filtros, cliques, etc.) simplesmente devolve
+    o DataFrame já em memória — zero roundtrips ao Mongo.
+
+    Args:
+        force_reload: Se True, ignora o cache de sessão e relê a fonte.
+
+    Returns:
+        tuple: (df_full, source_label)
+    """
+    if force_reload or "_df_full" not in st.session_state:
+        df, source = _load_from_source()
+        st.session_state["_df_full"] = df
+        st.session_state["_data_source"] = source
+
+    return st.session_state["_df_full"], st.session_state["_data_source"]
+
+
+# Mantém compatibilidade com código legado que chame load_data() diretamente
+def load_data() -> tuple[pd.DataFrame, str]:
+    """Alias para load_data_into_session(). Preferir load_data_into_session()."""
+    return load_data_into_session()
+
+
 def apply_filters(
     df: pd.DataFrame,
     keyword: str = "",
@@ -113,8 +144,12 @@ def apply_filters(
     date_range: tuple | None = None,
 ) -> pd.DataFrame:
     """
-    Aplica filtros interativos ao DataFrame já carregado.
+    Aplica filtros interativos ao DataFrame já carregado (em memória pura).
     Todos os filtros são opcionais e acumulativos.
+
+    Não usa @st.cache_data intencionalmente: o hash de DataFrames grandes
+    é custoso e a filtragem pandas pura é mais rápida do que o overhead
+    de serialização do cache.
     """
     filtered = df.copy()
 

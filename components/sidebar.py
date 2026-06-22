@@ -124,6 +124,20 @@ def render_sidebar(df: pd.DataFrame) -> dict:
             key="locations_select",
         )
 
+        # --- Botão de atualização manual ---
+        st.divider()
+        if st.button(
+            "🔄 Atualizar dados",
+            use_container_width=True,
+            help="Recarrega os dados do banco MongoDB (ou JSON local).",
+        ):
+            # Sinaliza para o app.py forçar o reload na próxima rerun
+            st.session_state["_force_reload"] = True
+            # Limpa o DataFrame em cache para garantir a recarga
+            st.session_state.pop("_df_full", None)
+            st.session_state.pop("_data_source", None)
+            st.rerun()
+
         # --- Rodapé da sidebar ---
         st.markdown(
             """

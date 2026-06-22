@@ -42,8 +42,9 @@ def get_mongo_client() -> MongoClient | None:
         return None
 
 
+@st.cache_data(ttl=60, show_spinner=False)
 def test_connection() -> bool:
-    """Retorna True se a conexão com o MongoDB estiver ativa."""
+    """Retorna True se a conexão com o MongoDB estiver ativa. Cache de 60s."""
     client = get_mongo_client()
     if client:
         client.close()
