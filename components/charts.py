@@ -1,19 +1,23 @@
 """
-Componente de Gráficos Plotly — Banco de Preços.
-Implementa gráficos de barras por categoria e linha temporal.
+Componente de Gráficos Plotly — opera sobre dados pré-agregados do MongoDB.
+Os DataFrames recebidos já vêm processados pelo pipeline de agregação.
 """
+from __future__ import annotations
+
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from utils.formatters import source_display_name
+
 # Paleta de cores do design system
-BG_COLOR = "#000923"
-BG_PAPER = "#061547"
-ORANGE = "#F77709"
-RED = "#CD480B"
-MUTED = "#8da0cc"
-WHITE = "#FFFFFF"
+BG_COLOR  = "#000923"
+BG_PAPER  = "#061547"
+ORANGE    = "#F77709"
+RED       = "#CD480B"
+MUTED     = "#8da0cc"
+WHITE     = "#FFFFFF"
 
 PLOTLY_LAYOUT = dict(
     paper_bgcolor=BG_PAPER,
@@ -46,7 +50,7 @@ PLOTLY_LAYOUT = dict(
     ),
 )
 
-# Helper: mescla o dict-base do layout com overrides sem conflito de chaves
+
 def _xaxis(**overrides) -> dict:
     return {**PLOTLY_LAYOUT["xaxis"], **overrides}
 
@@ -54,40 +58,30 @@ def _xaxis(**overrides) -> dict:
 def _yaxis(**overrides) -> dict:
     return {**PLOTLY_LAYOUT["yaxis"], **overrides}
 
-@st.cache_data(show_spinner=False)
-def _get_category_bar_df(df: pd.DataFrame) -> pd.DataFrame:
-    return (
-        df.groupby("desc_ref")["price"]
-        .agg(["mean", "min", "max", "count"])
-        .reset_index()
-        .rename(columns={"mean": "Média", "min": "Mínimo", "max": "Máximo", "count": "Qtd"})
-        .sort_values("Média", ascending=False)
-        .head(20)
-    )
 
-def _category_bar_chart(df: pd.DataFrame) -> go.Figure:
-    """Gráfico de barras: preço médio por produto base (desc_ref)."""
-    cat_df = _get_category_bar_df(df)
+# ---------------------------------------------------------------------------
+# Gráfico 1 — Preço Médio por Produto Base
+# ---------------------------------------------------------------------------
 
-    color_scale = [
-        [0.0, RED],
-        [0.5, ORANGE],
-        [1.0, "#FFB347"],
-    ]
+def _category_bar_chart(cat_df: pd.DataFrame) -> go.Figure | None:
+    if cat_df.empty or "desc_ref" not in cat_df.columns:
+        return None
+
+    df = cat_df.head(20)
+    color_scale = [[0.0, RED], [0.5, ORANGE], [1.0, "#FFB347"]]
 
     fig = go.Figure()
-
     fig.add_trace(
         go.Bar(
-            x=cat_df["desc_ref"],
-            y=cat_df["Média"],
+            x=df["desc_ref"],
+            y=df["mean"],
             name="Preço Médio",
             marker=dict(
-                color=cat_df["Média"],
+                color=df["mean"],
                 colorscale=color_scale,
                 line=dict(color="rgba(255,255,255,0.1)", width=0.5),
             ),
-            text=cat_df["Média"].apply(lambda v: f"R$ {v:.2f}"),
+            text=df["mean"].apply(lambda v: f"R$ {v:.2f}"),
             textposition="outside",
             textfont=dict(size=10, color=MUTED),
             hovertemplate=(
@@ -97,10 +91,9 @@ def _category_bar_chart(df: pd.DataFrame) -> go.Figure:
                 "Máx: R$ %{customdata[1]:.2f}<br>"
                 "Qtd: %{customdata[2]}<extra></extra>"
             ),
-            customdata=cat_df[["Mínimo", "Máximo", "Qtd"]].values,
+            customdata=df[["min", "max", "count"]].values,
         )
     )
-
     fig.update_layout(**PLOTLY_LAYOUT)
     fig.update_layout(
         title=dict(
@@ -115,14 +108,19 @@ def _category_bar_chart(df: pd.DataFrame) -> go.Figure:
     return fig
 
 
-def _price_distribution_chart(df: pd.DataFrame) -> go.Figure:
-    """Histograma de distribuição de preços."""
-    fig = go.Figure()
+# ---------------------------------------------------------------------------
+# Gráfico 2 — Histograma de Distribuição de Preços (pré-computado)
+# ---------------------------------------------------------------------------
 
+def _price_distribution_chart(bucket_df: pd.DataFrame, price_stats: dict) -> go.Figure | None:
+    if bucket_df.empty or "bucket_start" not in bucket_df.columns:
+        return None
+
+    fig = go.Figure()
     fig.add_trace(
-        go.Histogram(
-            x=df["price"],
-            nbinsx=40,
+        go.Bar(
+            x=bucket_df["bucket_start"],
+            y=bucket_df["count"],
             name="Distribuição",
             marker=dict(
                 color=ORANGE,
@@ -133,16 +131,16 @@ def _price_distribution_chart(df: pd.DataFrame) -> go.Figure:
         )
     )
 
-    # Linha da média
-    avg = df["price"].mean()
-    fig.add_vline(
-        x=avg,
-        line_dash="dash",
-        line_color=RED,
-        annotation_text=f"  Média: R$ {avg:.2f}",
-        annotation_font_color=RED,
-        annotation_font_size=11,
-    )
+    avg = price_stats.get("mean", 0) or 0
+    if avg:
+        fig.add_vline(
+            x=avg,
+            line_dash="dash",
+            line_color=RED,
+            annotation_text=f"  Média: R$ {avg:.2f}",
+            annotation_font_color=RED,
+            annotation_font_size=11,
+        )
 
     fig.update_layout(**PLOTLY_LAYOUT)
     fig.update_layout(
@@ -159,35 +157,33 @@ def _price_distribution_chart(df: pd.DataFrame) -> go.Figure:
     return fig
 
 
-@st.cache_data(show_spinner=False)
-def _get_supplier_comparison_df(df: pd.DataFrame) -> pd.DataFrame:
-    return (
-        df.groupby("fornecedor")["price"]
-        .agg(["mean", "count"])
-        .reset_index()
-        .rename(columns={"mean": "Média", "count": "Qtd"})
-        .sort_values("Média", ascending=True)
-    )
+# ---------------------------------------------------------------------------
+# Gráfico 3 — Comparativo por Fornecedor
+# ---------------------------------------------------------------------------
 
-def _supplier_comparison_chart(df: pd.DataFrame) -> go.Figure:
-    """Gráfico de barras horizontais comparando fornecedores."""
-    sup_df = _get_supplier_comparison_df(df)
+def _supplier_comparison_chart(sup_df: pd.DataFrame) -> go.Figure | None:
+    if sup_df.empty or "source" not in sup_df.columns:
+        return None
 
-    colors = [ORANGE if i % 2 == 0 else RED for i in range(len(sup_df))]
+    # Converte source → nome amigável
+    df = sup_df.copy()
+    df["fornecedor"] = df["source"].apply(source_display_name)
+    df = df.sort_values("mean", ascending=True)
+
+    colors = [ORANGE if i % 2 == 0 else RED for i in range(len(df))]
 
     fig = go.Figure()
-
     fig.add_trace(
         go.Bar(
-            y=sup_df["fornecedor"],
-            x=sup_df["Média"],
+            y=df["fornecedor"],
+            x=df["mean"],
             orientation="h",
             name="Preço Médio",
             marker=dict(
                 color=colors,
                 line=dict(color="rgba(255,255,255,0.1)", width=0.5),
             ),
-            text=sup_df["Média"].apply(lambda v: f"R$ {v:.2f}"),
+            text=df["mean"].apply(lambda v: f"R$ {v:.2f}"),
             textposition="outside",
             textfont=dict(size=10, color=MUTED),
             hovertemplate=(
@@ -195,10 +191,9 @@ def _supplier_comparison_chart(df: pd.DataFrame) -> go.Figure:
                 "Preço Médio: R$ %{x:.2f}<br>"
                 "Produtos: %{customdata}<extra></extra>"
             ),
-            customdata=sup_df["Qtd"].values,
+            customdata=df["count"].values,
         )
     )
-
     fig.update_layout(**PLOTLY_LAYOUT)
     fig.update_layout(
         title=dict(
@@ -213,48 +208,39 @@ def _supplier_comparison_chart(df: pd.DataFrame) -> go.Figure:
             tickcolor=MUTED,
             tickfont=dict(color=WHITE, size=11),
         ),
-        height=max(280, len(sup_df) * 42 + 80),
+        height=max(280, len(df) * 42 + 80),
         bargap=0.3,
     )
     return fig
 
 
-@st.cache_data(show_spinner=False)
-def _get_temporal_line_df(df: pd.DataFrame) -> pd.DataFrame:
-    df_time = df.dropna(subset=["data_coleta"]).copy()
-    df_time["data"] = df_time["data_coleta"].dt.date
+# ---------------------------------------------------------------------------
+# Gráfico 4 — Linha Temporal
+# ---------------------------------------------------------------------------
 
-    if df_time["data"].nunique() < 2:
-        return pd.DataFrame()
-
-    return (
-        df_time.groupby(["data", "fornecedor"])["price"]
-        .mean()
-        .reset_index()
-        .rename(columns={"price": "Preço Médio"})
-    )
-
-def _temporal_line_chart(df: pd.DataFrame) -> go.Figure | None:
-    """Linha temporal de preço médio por data de coleta."""
-    if "data_coleta" not in df.columns:
+def _temporal_line_chart(time_df: pd.DataFrame) -> go.Figure | None:
+    if time_df.empty or "year_month" not in time_df.columns:
         return None
 
-    time_df = _get_temporal_line_df(df)
-    if time_df.empty:
+    df = time_df.copy()
+    df["fornecedor"] = df["source"].apply(source_display_name)
+    df["data"] = pd.to_datetime(df["year_month"], format="%Y-%m", errors="coerce")
+    df = df.dropna(subset=["data"])
+
+    if df["data"].nunique() < 2:
         return None
 
     color_sequence = [ORANGE, RED, "#FFB347", "#FF6B35", "#E8451C"]
 
     fig = px.line(
-        time_df,
+        df,
         x="data",
-        y="Preço Médio",
+        y="mean",
         color="fornecedor",
         markers=True,
         color_discrete_sequence=color_sequence,
-        labels={"data": "Data", "Preço Médio": "Preço Médio (R$)", "fornecedor": "Fornecedor"},
+        labels={"data": "Data", "mean": "Preço Médio (R$)", "fornecedor": "Fornecedor"},
     )
-
     fig.update_traces(line=dict(width=2.5), marker=dict(size=6))
     fig.update_layout(**PLOTLY_LAYOUT)
     fig.update_layout(
@@ -263,16 +249,32 @@ def _temporal_line_chart(df: pd.DataFrame) -> go.Figure | None:
             font=dict(size=15, color=ORANGE, weight="bold"),
             x=0.02,
         ),
+        yaxis=_yaxis(title="Preço Médio (R$)"),
         height=380,
     )
     return fig
 
 
-def render_charts(df: pd.DataFrame) -> None:
+# ---------------------------------------------------------------------------
+# Render principal
+# ---------------------------------------------------------------------------
+
+def render_charts(agg: dict) -> None:
     """
-    Renderiza todos os gráficos do dashboard em abas.
+    Renderiza todos os gráficos em abas, consumindo os agregados do MongoDB.
+
+    Args:
+        agg: resultado de fetch_dashboard_aggregates()
     """
-    if df.empty:
+    cat_df    = agg.get("category_stats", pd.DataFrame())
+    sup_df    = agg.get("supplier_stats", pd.DataFrame())
+    time_df   = agg.get("temporal_stats", pd.DataFrame())
+    bucket_df = agg.get("price_buckets", pd.DataFrame())
+    p_stats   = agg.get("price_stats", {})
+
+    if all(df.empty if isinstance(df, pd.DataFrame) else not df
+           for df in [cat_df, sup_df, time_df, bucket_df]):
+        st.info("Nenhum dado para exibir nos gráficos.")
         return
 
     tab1, tab2, tab3, tab4 = st.tabs([
@@ -282,37 +284,20 @@ def render_charts(df: pd.DataFrame) -> None:
         "📅 Temporal",
     ])
 
-    with tab1:
-        st.plotly_chart(
-            _category_bar_chart(df),
-            use_container_width=True,
-            config={"displayModeBar": False},
-        )
+    def _show(tab, fig, no_data_msg):
+        with tab:
+            if fig:
+                st.plotly_chart(fig, use_container_width=True,
+                                config={"displayModeBar": False})
+            else:
+                st.info(no_data_msg)
 
-    with tab2:
-        st.plotly_chart(
-            _price_distribution_chart(df),
-            use_container_width=True,
-            config={"displayModeBar": False},
-        )
-
-    with tab3:
-        st.plotly_chart(
-            _supplier_comparison_chart(df),
-            use_container_width=True,
-            config={"displayModeBar": False},
-        )
-
-    with tab4:
-        fig_time = _temporal_line_chart(df)
-        if fig_time:
-            st.plotly_chart(
-                fig_time,
-                use_container_width=True,
-                config={"displayModeBar": False},
-            )
-        else:
-            st.info(
-                "📅 O gráfico temporal requer dados coletados em **múltiplas datas**. "
-                "Continue coletando dados para visualizar a evolução histórica de preços."
-            )
+    _show(tab1, _category_bar_chart(cat_df),
+          "Dados insuficientes para o gráfico de categorias.")
+    _show(tab2, _price_distribution_chart(bucket_df, p_stats),
+          "Dados insuficientes para o histograma.")
+    _show(tab3, _supplier_comparison_chart(sup_df),
+          "Dados insuficientes para o comparativo de fornecedores.")
+    _show(tab4, _temporal_line_chart(time_df),
+          "📅 O gráfico temporal requer dados em múltiplas datas. "
+          "Continue coletando dados para visualizar a evolução histórica.")

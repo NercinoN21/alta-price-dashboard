@@ -2,6 +2,16 @@
 Banco de Preços ALTA/CNPq — Dashboard Principal
 Aplicação Streamlit para visualização e busca avançada dos dados coletados pelo CNPQ-ETL.
 
+Arquitetura de carregamento (v3 — aggregation-first):
+  1. fetch_sidebar_options()        → opções dos dropdowns via $group (< 100 ms)
+  2. render_sidebar()               → usuário define filtros
+  3. fetch_dashboard_aggregates()   → stats + dados dos gráficos via pipeline
+                                      (~200–500 ms, cacheado 5 min por conjunto de filtros)
+  4. render_data_table(filters)     → busca 50 docs/página server-side
+
+  Nenhum documento bruto completo é carregado na memória do cliente.
+  Múltiplos usuários compartilham o mesmo cache de agregação.
+
 Execução (a partir da raiz do projeto):
     streamlit run dashboard/app.py
 """
@@ -9,8 +19,6 @@ Execução (a partir da raiz do projeto):
 import sys
 from pathlib import Path
 
-# Garante que a raiz do projeto E o diretório dashboard estejam no sys.path,
-# independente de como o streamlit for chamado.
 _DASHBOARD_DIR = Path(__file__).resolve().parent
 _ROOT_DIR = _DASHBOARD_DIR.parent
 for _p in [str(_ROOT_DIR), str(_DASHBOARD_DIR)]:
@@ -53,14 +61,13 @@ def check_password():
     def password_entered():
         if st.session_state['password_input'] == st.secrets.get('password', 'lema123'):
             st.session_state['password_correct'] = True
-            del st.session_state['password_input']  # Limpa o input por segurança
+            del st.session_state['password_input']
         else:
             st.session_state['password_correct'] = False
 
     if st.session_state.get('password_correct', False):
         return True
 
-    # Tela de Login
     col1, col2, col3 = st.columns([1, 2, 1])
     with col2:
         st.markdown('<br><br><br>', unsafe_allow_html=True)
@@ -113,25 +120,25 @@ def check_password():
 if not check_password():
     st.stop()
 
-from components.charts import render_charts
-from components.data_table import render_data_table
-from components.metrics_cards import render_metrics
-from components.sidebar import render_sidebar
-from db.mongo_client import get_collection_stats
-from utils.data_loader import apply_filters, load_data_into_session
-
+# Imports pós-autenticação
+from components.charts import render_charts                    # noqa: E402
+from components.data_table import render_data_table            # noqa: E402
+from components.metrics_cards import render_metrics            # noqa: E402
+from components.sidebar import render_sidebar                  # noqa: E402
+from db.aggregations import _cache_key, fetch_dashboard_aggregates, fetch_sidebar_options  # noqa: E402
+from db.mongo_client import get_collection_stats, test_connection  # noqa: E402
 
 # ==============================================================================
 # Estado inicial da sessão
 # ==============================================================================
 def _init_session_state():
     defaults = {
-        'keyword': '',
-        'price_min': 0.0,
-        'price_max': 9999.0,
+        'keyword':    '',
+        'price_min':  0.0,
+        'price_max':  9999.0,
         'categories': [],
-        'sources': [],
-        'locations': [],
+        'sources':    [],
+        'locations':  [],
         'table_page': 1,
     }
     for key, val in defaults.items():
@@ -142,31 +149,25 @@ def _init_session_state():
 _init_session_state()
 
 # ==============================================================================
-# Carregamento de dados (session_state — zero roundtrips ao Mongo por rerun)
+# Sidebar options (distinct queries — ultra rápido)
 # ==============================================================================
-_force_reload = st.session_state.pop("_force_reload", False)
-if _force_reload or "_df_full" not in st.session_state:
-    with st.spinner('Carregando dados do banco de preços…'):
-        df_full, data_source = load_data_into_session(force_reload=_force_reload)
-else:
-    df_full, data_source = load_data_into_session()
+sidebar_opts = fetch_sidebar_options()
 
 # ==============================================================================
 # Sidebar — Filtros avançados
 # ==============================================================================
-filters = render_sidebar(df_full)
+filters = render_sidebar(sidebar_opts)
 
 # ==============================================================================
-# Aplica filtros ao DataFrame
+# Agregações do dashboard (métricas + gráficos)
+# Duas chamadas: com filtros e sem filtros (para calcular deltas)
 # ==============================================================================
-df_filtered = apply_filters(
-    df_full,
-    keyword=filters['keyword'],
-    price_range=filters['price_range'],
-    categories=filters['categories'],
-    sources=filters['sources'],
-    locations=filters['locations'],
-)
+fk          = _cache_key(filters)
+fk_full     = _cache_key({})  # sem filtros
+
+with st.spinner('Calculando estatísticas…'):
+    agg_filtered = fetch_dashboard_aggregates(fk, filters)
+    agg_full     = fetch_dashboard_aggregates(fk_full, {})
 
 # ==============================================================================
 # HEADER — Título + status da conexão
@@ -205,7 +206,7 @@ with status_col:
         "<div style='margin-top:0.8rem; text-align:right;'>", unsafe_allow_html=True
     )
 
-    if data_source == 'mongodb':
+    if test_connection():
         stats = get_collection_stats()
         total_docs = stats.get('total', 0)
         st.markdown(
@@ -237,7 +238,7 @@ st.markdown(
 # ==============================================================================
 # Verifica se há dados
 # ==============================================================================
-if df_full.empty:
+if agg_full.get("price_stats", {}).get("count", 0) == 0:
     st.error(
         '❌ **Nenhum dado encontrado.**\n\n'
         'Verifique se o MongoDB está rodando e possui dados, ou se os arquivos JSON '
@@ -255,14 +256,14 @@ if df_full.empty:
 st.markdown(
     '<p class="section-label">📊 Resumo Estatístico</p>', unsafe_allow_html=True
 )
-render_metrics(df_filtered, df_full)
+render_metrics(agg_filtered, agg_full)
 
 st.markdown('<br>', unsafe_allow_html=True)
 
 # ==============================================================================
-# SEÇÃO 2 — Tabela de dados (Listagem)
+# SEÇÃO 2 — Tabela de dados (paginação server-side)
 # ==============================================================================
-render_data_table(df_filtered)
+render_data_table(filters)
 
 st.markdown('<br>', unsafe_allow_html=True)
 
@@ -271,11 +272,12 @@ st.markdown('<br>', unsafe_allow_html=True)
 # ==============================================================================
 st.markdown('<p class="section-label">📉 Análise Visual</p>', unsafe_allow_html=True)
 st.caption(
-    '💡 **Dica:** Os gráficos ficam mais precisos e fáceis de visualizar quando você seleciona um ou mais **Produtos Base** no filtro lateral.'
+    '💡 **Dica:** Os gráficos ficam mais precisos quando você seleciona um ou mais '
+    '**Produtos Base** no filtro lateral.'
 )
 
 with st.container():
-    render_charts(df_filtered if not df_filtered.empty else df_full)
+    render_charts(agg_filtered)
 
 st.markdown('<br>', unsafe_allow_html=True)
 
@@ -287,41 +289,33 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-if not df_filtered.empty and 'desc_ref' in df_filtered.columns:
-    import pandas as pd  # noqa: E402 (import local para não poluir o topo)
+cat_df = agg_filtered.get("category_stats")
+if cat_df is not None and not cat_df.empty:
+    import pandas as pd  # noqa: E402
 
-    @st.cache_data(show_spinner=False)
-    def get_cat_stats(df: pd.DataFrame) -> pd.DataFrame:
-        stats = (
-            df
-            .groupby('desc_ref')['price']
-            .agg(
-                Qtd='count',
-                Mínimo='min',
-                Médio='mean',
-                Máximo='max',
-                Mediana='median',
-            )
-            .reset_index()
-            .rename(columns={'desc_ref': 'Produto Base'})
-            .sort_values('Médio', ascending=False)
-        )
-        for col in ['Mínimo', 'Médio', 'Máximo', 'Mediana']:
-            stats[col] = stats[col].apply(lambda v: f'R$ {v:.2f}')
-        return stats
-
-    cat_stats = get_cat_stats(df_filtered)
+    display_cat = cat_df.copy()
+    display_cat = display_cat.rename(columns={
+        "desc_ref": "Produto Base",
+        "count":    "Qtd",
+        "min":      "Mínimo",
+        "mean":     "Médio",
+        "max":      "Máximo",
+    })
+    for col in ["Mínimo", "Médio", "Máximo"]:
+        if col in display_cat.columns:
+            display_cat[col] = display_cat[col].apply(lambda v: f"R$ {v:.2f}")
 
     st.dataframe(
-        cat_stats,
+        display_cat,
         use_container_width=True,
         hide_index=True,
-        height=min(500, len(cat_stats) * 35 + 50),
+        height=min(500, len(display_cat) * 35 + 50),
     )
 
 # ==============================================================================
 # FOOTER
 # ==============================================================================
+total_count = agg_full.get("price_stats", {}).get("count", 0)
 st.markdown(
     f"""
     <div style="
@@ -334,8 +328,8 @@ st.markdown(
     ">
         <span style="color: #F77709; font-weight: 700;">Banco de Preços · ALTA/CNPq</span>
         &nbsp;·&nbsp; Laboratório de Estudos em Modelagem Aplicada (LEMA) · UFPB
-        &nbsp;·&nbsp; {len(df_full):,} produtos no banco
-        &nbsp;·&nbsp; Fonte: <b>{'MongoDB' if data_source == 'mongodb' else 'JSON Local'}</b>
+        &nbsp;·&nbsp; {total_count:,} produtos no banco
+        &nbsp;·&nbsp; Fonte: <b>MongoDB</b>
     </div>
     """.replace(',', '.'),
     unsafe_allow_html=True,

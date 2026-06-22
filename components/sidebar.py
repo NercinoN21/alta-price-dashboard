@@ -1,21 +1,36 @@
 """
 Componente Sidebar — Filtros avançados do Banco de Preços.
+As opções dos filtros são populadas com dados pré-agregados do MongoDB
+(distinct queries) em vez de derivados do DataFrame completo.
 """
-import pandas as pd
 import streamlit as st
 
+from utils.formatters import source_display_name
 
-def render_sidebar(df: pd.DataFrame) -> dict:
+
+def render_sidebar(sidebar_options: dict) -> dict:
     """
     Renderiza a sidebar com todos os filtros avançados.
-    Usa st.session_state para manter estado entre interações.
 
     Args:
-        df: DataFrame completo (não filtrado) para popular os selects.
+        sidebar_options: resultado de fetch_sidebar_options() contendo:
+            {categories, sources, locations, price_min, price_max}
 
     Returns:
         dict com os valores de todos os filtros ativos.
     """
+    # Traduz sources técnicas para nomes amigáveis
+    raw_sources    = sidebar_options.get("sources", [])
+    source_map     = {source_display_name(s): s for s in raw_sources}
+    friendly_names = sorted(source_map.keys())
+
+    categories = sidebar_options.get("categories", [])
+    locations  = sidebar_options.get("locations", [])
+    p_min      = float(sidebar_options.get("price_min", 0.0))
+    p_max      = float(sidebar_options.get("price_max", 9999.0))
+    if p_min == p_max:
+        p_max = p_min + 1.0
+
     with st.sidebar:
         # --- Logo / Header ---
         st.markdown(
@@ -54,39 +69,28 @@ def render_sidebar(df: pd.DataFrame) -> dict:
 
         # --- Faixa de preço ---
         st.markdown('<p class="section-label">💲 Faixa de Preço</p>', unsafe_allow_html=True)
-        if not df.empty and "price" in df.columns:
-            p_min = float(df["price"].min())
-            p_max = float(df["price"].max())
-            # Garante que min != max para o slider
-            if p_min == p_max:
-                p_max = p_min + 1.0
-            price_range = st.slider(
-                label="Faixa de preço",
-                min_value=p_min,
-                max_value=p_max,
-                value=(
-                    st.session_state.get("price_min", p_min),
-                    st.session_state.get("price_max", p_max),
-                ),
-                step=0.50,
-                format="R$ %.2f",
-                label_visibility="collapsed",
-                key="price_slider",
-            )
-        else:
-            price_range = (0.0, 9999.0)
+        price_range = st.slider(
+            label="Faixa de preço",
+            min_value=p_min,
+            max_value=p_max,
+            value=(
+                max(p_min, st.session_state.get("price_min", p_min)),
+                min(p_max, st.session_state.get("price_max", p_max)),
+            ),
+            step=0.50,
+            format="R$ %.2f",
+            label_visibility="collapsed",
+            key="price_slider",
+        )
 
         st.divider()
 
         # --- Produto Base (desc_ref) ---
         st.markdown('<p class="section-label">🏷️ Produto Base / Referência</p>', unsafe_allow_html=True)
-        categories_available = (
-            sorted(df["desc_ref"].dropna().unique().tolist()) if not df.empty else []
-        )
         selected_categories = st.multiselect(
             label="Produto Base",
-            options=categories_available,
-            default=st.session_state.get("categories", []),
+            options=categories,
+            default=[c for c in st.session_state.get("categories", []) if c in categories],
             placeholder="Todos os produtos base…",
             label_visibility="collapsed",
             key="categories_select",
@@ -96,29 +100,28 @@ def render_sidebar(df: pd.DataFrame) -> dict:
 
         # --- Fornecedores / Fonte ---
         st.markdown('<p class="section-label">🏪 Fornecedor / Mercado</p>', unsafe_allow_html=True)
-        sources_available = (
-            sorted(df["fornecedor"].dropna().unique().tolist()) if not df.empty else []
-        )
-        selected_sources = st.multiselect(
+        selected_friendly = st.multiselect(
             label="Fornecedores",
-            options=sources_available,
-            default=st.session_state.get("sources", []),
+            options=friendly_names,
+            default=[
+                fn for fn in st.session_state.get("_selected_friendly_sources", [])
+                if fn in friendly_names
+            ],
             placeholder="Todos os fornecedores…",
             label_visibility="collapsed",
             key="sources_select",
         )
+        # Converte de volta para os nomes técnicos usados no MongoDB
+        selected_sources = [source_map[fn] for fn in selected_friendly if fn in source_map]
 
         st.divider()
 
         # --- Localização ---
         st.markdown('<p class="section-label">📍 Localização</p>', unsafe_allow_html=True)
-        locations_available = (
-            sorted(df["location"].dropna().unique().tolist()) if not df.empty else []
-        )
         selected_locations = st.multiselect(
             label="Localização",
-            options=locations_available,
-            default=st.session_state.get("locations", []),
+            options=locations,
+            default=[l for l in st.session_state.get("locations", []) if l in locations],
             placeholder="Todas as localidades…",
             label_visibility="collapsed",
             key="locations_select",
@@ -131,11 +134,7 @@ def render_sidebar(df: pd.DataFrame) -> dict:
             use_container_width=True,
             help="Recarrega os dados do banco MongoDB (ou JSON local).",
         ):
-            # Sinaliza para o app.py forçar o reload na próxima rerun
-            st.session_state["_force_reload"] = True
-            # Limpa o DataFrame em cache para garantir a recarga
-            st.session_state.pop("_df_full", None)
-            st.session_state.pop("_data_source", None)
+            st.cache_data.clear()
             st.rerun()
 
         # --- Rodapé da sidebar ---
@@ -159,17 +158,17 @@ def render_sidebar(df: pd.DataFrame) -> dict:
         )
 
     # Persiste no session_state
-    st.session_state["keyword"] = keyword
+    st.session_state["keyword"]  = keyword
     st.session_state["price_min"] = price_range[0]
     st.session_state["price_max"] = price_range[1]
     st.session_state["categories"] = selected_categories
-    st.session_state["sources"] = selected_sources
+    st.session_state["_selected_friendly_sources"] = selected_friendly
     st.session_state["locations"] = selected_locations
 
     return {
-        "keyword": keyword,
+        "keyword":     keyword,
         "price_range": price_range,
-        "categories": selected_categories,
-        "sources": selected_sources,
-        "locations": selected_locations,
+        "categories":  selected_categories,
+        "sources":     selected_sources,
+        "locations":   selected_locations,
     }

@@ -177,14 +177,21 @@ def main():
             client.close()
             return
 
-    # Cria índices para upsert eficiente
+    # Cria índices para upsert eficiente e para as queries de filtro do dashboard
     if not args.dry_run:
+        # Índice único de upsert (codg_item + source + year_month)
         collection.create_index(
             [("codg_item", 1), ("source", 1), ("year_month", 1)],
             unique=True,
             name="idx_product_source_date",
         )
-        _print_info("Índice de upsert criado/verificado.")
+        # Índices de suporte às aggregation pipelines do dashboard
+        collection.create_index([("price", 1)],    name="idx_price",    background=True)
+        collection.create_index([("desc_ref", 1)], name="idx_desc_ref", background=True)
+        collection.create_index([("source", 1)],   name="idx_source",   background=True)
+        collection.create_index([("location", 1)], name="idx_location", background=True)
+        _print_info("Índices criados/verificados.")
+
 
     # Determina arquivos a processar
     if args.all_files:
