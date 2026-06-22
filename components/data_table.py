@@ -93,8 +93,7 @@ def render_data_table(filters: dict) -> None:
     """
     Renderiza a tabela com paginação server-side:
       - Só 50 docs são transferidos do Mongo por vez
-      - Filtros principais (sidebar) aplicados no servidor
-      - Busca textual rápida filtra os 50 docs da página atual em memória
+      - Busca e filtros são feitos diretamente no banco
       - Export CSV busca todos os docs filtrados sob demanda
 
     Args:
@@ -103,7 +102,7 @@ def render_data_table(filters: dict) -> None:
     """
     fk = _cache_key(filters)
 
-    # --- Busca textual rápida (filtra a página atual em memória) ---
+    # --- Header ---
     st.markdown(
         '<p class="section-label" style="margin-top:2rem; margin-bottom:0.2rem;">'
         "🔍 Filtrar nos Resultados</p>",
@@ -112,12 +111,6 @@ def render_data_table(filters: dict) -> None:
     st.caption(
         "💡 **Nota:** A coluna **Relevância** indica a probabilidade de que o produto "
         "coletado corresponda ao **Produto Base** classificado."
-    )
-    search_query = st.text_input(
-        "Busca textual na página",
-        placeholder="Pesquisar por nome, código, localidade, preço…",
-        label_visibility="collapsed",
-        key="table_search_input",
     )
     st.markdown(
         '<p class="section-label" style="margin-top:1rem;">📋 Listagem de Produtos</p>',
@@ -176,17 +169,6 @@ def render_data_table(filters: dict) -> None:
     skip = (page - 1) * PAGE_SIZE
     records = fetch_raw_page(fk, filters, skip=skip, limit=PAGE_SIZE)
     display_df = _build_display_df(records)
-
-    # Aplica busca textual na página atual (filtragem em memória — só 50 linhas)
-    if search_query and search_query.strip():
-        q = search_query.strip().lower()
-        search_cols = ["Descrição", "Cód. Produto", "Produto Base",
-                       "Fornecedor", "Localidade", "Preço (R$)"]
-        mask = pd.Series(False, index=display_df.index)
-        for col in search_cols:
-            if col in display_df.columns:
-                mask |= display_df[col].astype(str).str.lower().str.contains(q, regex=False)
-        display_df = display_df[mask]
 
     st.dataframe(display_df, use_container_width=True)
 
