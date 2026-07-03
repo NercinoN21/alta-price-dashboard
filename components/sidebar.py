@@ -1,5 +1,5 @@
 """
-Componente Sidebar — Filtros avançados do Banco de Preços.
+Componente Sidebar — Filtros avançados, design Apple-like.
 As opções dos filtros são populadas com dados pré-agregados do MongoDB
 (distinct queries) em vez de derivados do DataFrame completo.
 """
@@ -35,19 +35,22 @@ def render_sidebar(sidebar_options: dict) -> dict:
         # --- Logo / Header ---
         st.markdown(
             """
-            <div style="text-align:center; margin-bottom: 1.2rem;">
+            <div style="text-align:center; margin-bottom: 1.5rem; padding-top: 0.5rem;">
+                <div style="font-size: 2rem; margin-bottom: 0.3rem;">💰</div>
                 <div style="
-                    font-size: 1.4rem;
-                    font-weight: 800;
-                    background: linear-gradient(135deg, #F77709, #CD480B);
-                    -webkit-background-clip: text;
-                    -webkit-text-fill-color: transparent;
-                    background-clip: text;
+                    font-size: 1.1rem;
+                    font-weight: 700;
+                    color: #f0f2f8;
                     letter-spacing: -0.02em;
-                ">💰 Banco de Preços</div>
-                <div style="color: #8da0cc; font-size: 0.72rem; margin-top: 0.3rem; line-height:1.6;">
-                    <span style="color:#F77709; font-weight:600;">ALTA/CNPq</span><br>
-                    LEMA · UFPB
+                ">Banco de Preços</div>
+                <div style="
+                    color: #5c6785;
+                    font-size: 0.68rem;
+                    margin-top: 0.2rem;
+                    font-weight: 400;
+                ">
+                    <span style="color:#F77709; font-weight:500;">ALTA/CNPq</span>
+                    &nbsp;·&nbsp; LEMA/UFPB
                 </div>
             </div>
             """,
@@ -56,7 +59,10 @@ def render_sidebar(sidebar_options: dict) -> dict:
         st.divider()
 
         # --- Busca por palavra-chave ---
-        st.markdown('<p class="section-label">🔍 Busca por Produto</p>', unsafe_allow_html=True)
+        st.markdown(
+            '<p class="section-label">Busca por Produto</p>',
+            unsafe_allow_html=True,
+        )
         keyword = st.text_input(
             label="Busca por produto",
             placeholder="Ex: Leite, Coca-Cola, Arroz…",
@@ -68,7 +74,10 @@ def render_sidebar(sidebar_options: dict) -> dict:
         st.divider()
 
         # --- Faixa de preço ---
-        st.markdown('<p class="section-label">💲 Faixa de Preço</p>', unsafe_allow_html=True)
+        st.markdown(
+            '<p class="section-label">Faixa de Preço</p>',
+            unsafe_allow_html=True,
+        )
         price_range = st.slider(
             label="Faixa de preço",
             min_value=p_min,
@@ -86,12 +95,15 @@ def render_sidebar(sidebar_options: dict) -> dict:
         st.divider()
 
         # --- Produto Base (desc_ref) ---
-        st.markdown('<p class="section-label">🏷️ Produto Base / Referência</p>', unsafe_allow_html=True)
+        st.markdown(
+            '<p class="section-label">Produto Base</p>',
+            unsafe_allow_html=True,
+        )
         selected_categories = st.multiselect(
             label="Produto Base",
             options=categories,
             default=[c for c in st.session_state.get("categories", []) if c in categories],
-            placeholder="Todos os produtos base…",
+            placeholder="Todos os produtos…",
             label_visibility="collapsed",
             key="categories_select",
         )
@@ -99,7 +111,10 @@ def render_sidebar(sidebar_options: dict) -> dict:
         st.divider()
 
         # --- Fornecedores / Fonte ---
-        st.markdown('<p class="section-label">🏪 Fornecedor / Mercado</p>', unsafe_allow_html=True)
+        st.markdown(
+            '<p class="section-label">Fornecedor</p>',
+            unsafe_allow_html=True,
+        )
         selected_friendly = st.multiselect(
             label="Fornecedores",
             options=friendly_names,
@@ -107,7 +122,7 @@ def render_sidebar(sidebar_options: dict) -> dict:
                 fn for fn in st.session_state.get("_selected_friendly_sources", [])
                 if fn in friendly_names
             ],
-            placeholder="Todos os fornecedores…",
+            placeholder="Todos os mercados…",
             label_visibility="collapsed",
             key="sources_select",
         )
@@ -117,12 +132,15 @@ def render_sidebar(sidebar_options: dict) -> dict:
         st.divider()
 
         # --- Localização ---
-        st.markdown('<p class="section-label">📍 Localização</p>', unsafe_allow_html=True)
+        st.markdown(
+            '<p class="section-label">Localização</p>',
+            unsafe_allow_html=True,
+        )
         selected_locations = st.multiselect(
             label="Localização",
             options=locations,
             default=[l for l in st.session_state.get("locations", []) if l in locations],
-            placeholder="Todas as localidades…",
+            placeholder="Todas as cidades…",
             label_visibility="collapsed",
             key="locations_select",
         )
@@ -130,9 +148,9 @@ def render_sidebar(sidebar_options: dict) -> dict:
         # --- Botão de atualização manual ---
         st.divider()
         if st.button(
-            "🔄 Atualizar dados",
+            "Atualizar dados",
             use_container_width=True,
-            help="Recarrega os dados do banco MongoDB (ou JSON local).",
+            help="Recarrega os dados do banco MongoDB.",
         ):
             st.cache_data.clear()
             st.rerun()
@@ -141,18 +159,18 @@ def render_sidebar(sidebar_options: dict) -> dict:
         st.markdown(
             """
             <div style="
-            margin-top: 2rem;
-            padding-top: 1rem;
-            border-top: 1px solid rgba(247,119,9,0.2);
-            text-align: center;
-            color: #8da0cc;
-            font-size: 0.68rem;
-            line-height: 1.7;
-        ">
-            Dados coletados automaticamente<br>
-            pelo pipeline <span style="color:#F77709">ALTA/CNPq</span><br>
-            LEMA · UFPB
-        </div>
+                margin-top: 2rem;
+                padding-top: 1rem;
+                border-top: 1px solid rgba(255,255,255,0.04);
+                text-align: center;
+                color: #5c6785;
+                font-size: 0.62rem;
+                line-height: 1.7;
+                letter-spacing: 0.02em;
+            ">
+                Coleta automatizada<br>
+                <span style="color:#F77709">ALTA/CNPq</span> · LEMA/UFPB
+            </div>
             """,
             unsafe_allow_html=True,
         )

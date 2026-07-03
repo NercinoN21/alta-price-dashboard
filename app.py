@@ -73,30 +73,49 @@ def check_password():
         st.markdown('<br><br><br>', unsafe_allow_html=True)
         st.markdown(
             """
-            <div style="text-align:center; margin-bottom: 2rem;">
+            <div style="text-align:center; margin-bottom: 2.5rem;">
                 <div style="
-                    font-size: 2.2rem;
+                    font-size: 3rem;
+                    margin-bottom: 0.8rem;
+                    line-height: 1;
+                ">💰</div>
+                <div style="
+                    font-size: 1.6rem;
                     font-weight: 800;
-                    background: linear-gradient(135deg, #F77709, #CD480B);
-                    -webkit-background-clip: text;
-                    -webkit-text-fill-color: transparent;
-                    background-clip: text;
-                    letter-spacing: -0.02em;
-                    display: block;
-                    line-height: 1.6;
-                    padding: 15px 0;
-                    margin: 0 auto;
-                    overflow: visible;
-                ">💰 Banco de Preços</div>
-                <div style="color: #8da0cc; font-size: 0.9rem; margin-top: 0.5rem; line-height:1.6;">
-                    <span style="color:#F77709; font-weight:700;">ALTA/CNPq</span>
+                    color: #f0f2f8;
+                    letter-spacing: -0.03em;
+                    line-height: 1.3;
+                ">Banco de Preços</div>
+                <div style="
+                    color: #8a95b4;
+                    font-size: 0.8rem;
+                    margin-top: 0.4rem;
+                    font-weight: 400;
+                ">
+                    <span style="color:#F77709; font-weight:600;">ALTA/CNPq</span>
                     &nbsp;·&nbsp; LEMA/UFPB
                 </div>
             </div>
-            <div style="text-align:center; margin-bottom: 1rem;">
-                <h3 style="color:#F77709; font-size: 1.2rem; margin-bottom: 0.5rem;">🔒 Acesso Restrito</h3>
-                <p style="color:#8da0cc; font-size: 0.85rem;">Por favor, insira a senha para acessar a plataforma.</p>
-            </div>
+            <div style="
+                background: rgba(22, 30, 58, 0.55);
+                border: 1px solid rgba(255,255,255,0.06);
+                border-radius: 20px;
+                padding: 2rem;
+                backdrop-filter: saturate(180%) blur(20px);
+                -webkit-backdrop-filter: saturate(180%) blur(20px);
+            ">
+                <div style="text-align:center; margin-bottom: 1.5rem;">
+                    <div style="
+                        color:#f0f2f8;
+                        font-size: 1rem;
+                        font-weight: 600;
+                        margin-bottom: 0.3rem;
+                    ">Acesso Restrito</div>
+                    <div style="
+                        color:#5c6785;
+                        font-size: 0.78rem;
+                    ">Insira a senha para continuar</div>
+                </div>
             """,
             unsafe_allow_html=True,
         )
@@ -106,13 +125,15 @@ def check_password():
             on_change=password_entered,
             key='password_input',
             label_visibility='collapsed',
-            placeholder='Digite a senha...',
+            placeholder='Senha de acesso',
         )
         if (
             'password_correct' in st.session_state
             and not st.session_state['password_correct']
         ):
-            st.error('😕 Senha incorreta.')
+            st.error('Senha incorreta.')
+
+        st.markdown('</div>', unsafe_allow_html=True)
 
     return False
 
@@ -165,37 +186,35 @@ filters = render_sidebar(sidebar_opts)
 fk          = _cache_key(filters)
 fk_full     = _cache_key({})  # sem filtros
 
-with st.spinner('Calculando estatísticas…'):
+with st.spinner('Carregando…'):
     agg_filtered = fetch_dashboard_aggregates(fk, filters)
     agg_full     = fetch_dashboard_aggregates(fk_full, {})
 
 # ==============================================================================
-# HEADER — Título + status da conexão
+# HEADER — Clean, minimal
 # ==============================================================================
-header_col, status_col = st.columns([3, 1])
+header_col, status_col = st.columns([4, 1])
 
 with header_col:
-    st.markdown('<br>', unsafe_allow_html=True)
     st.markdown(
         """
-        <div style="display:flex; align-items:center; gap:0.8rem; flex-wrap:wrap;">
-            <div>
-                <h1 class="dashboard-title">💰 Banco de Preços</h1>
-                <p style="
-                    color:#8da0cc;
-                    font-size:0.82rem;
-                    margin-top:0.25rem;
-                    margin-bottom:0;
-                    line-height:1.5;
-                ">
-                    Monitoramento automatizado de preços de supermercados do Nordeste Brasileiro
-                    <br class="mobile-break" style="display:none;">
-                    <span class="desktop-sep">&nbsp;·&nbsp;</span>
-                    <span style="color:#F77709; font-weight:600;">ALTA/CNPq</span>
-                    &nbsp;·&nbsp;
-                    <span style="color:#8da0cc;">LEMA/UFPB</span>
-                </p>
-            </div>
+        <div style="padding: 0.5rem 0 0;">
+            <h1 class="dashboard-title">Banco de Preços</h1>
+            <p style="
+                color: #8a95b4;
+                font-size: 0.78rem;
+                margin-top: 0.35rem;
+                margin-bottom: 0;
+                font-weight: 400;
+                line-height: 1.5;
+            ">
+                Monitoramento de preços · Supermercados do Nordeste
+                <br class="mobile-break" style="display:none;">
+                <span class="desktop-sep">&nbsp;·&nbsp;</span>
+                <span style="color:#F77709; font-weight:500;">ALTA/CNPq</span>
+                &nbsp;·&nbsp;
+                <span>LEMA/UFPB</span>
+            </p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -203,7 +222,7 @@ with header_col:
 
 with status_col:
     st.markdown(
-        "<div style='margin-top:0.8rem; text-align:right;'>", unsafe_allow_html=True
+        "<div style='padding-top: 1rem; text-align: right;'>", unsafe_allow_html=True
     )
 
     if test_connection():
@@ -211,8 +230,8 @@ with status_col:
         total_docs = stats.get('total', 0)
         st.markdown(
             f"""
-            <div class="status-badge status-mongo" style="justify-content:flex-end; float:right;">
-                🟢 MongoDB &nbsp;·&nbsp; {total_docs:,} docs
+            <div class="status-badge status-mongo" style="float:right;">
+                <span style="font-size:0.5rem;">●</span> MongoDB · {total_docs:,} docs
             </div>
             """.replace(',', '.'),
             unsafe_allow_html=True,
@@ -221,7 +240,7 @@ with status_col:
         st.markdown(
             """
             <div class="status-badge status-json" style="float:right;">
-                🟡 Modo JSON Local
+                <span style="font-size:0.5rem;">●</span> Modo Local
             </div>
             """,
             unsafe_allow_html=True,
@@ -229,23 +248,18 @@ with status_col:
 
     st.markdown('</div>', unsafe_allow_html=True)
 
-st.markdown(
-    "<hr style='border:none; border-top:1px solid rgba(247,119,9,0.2);"
-    " margin:1rem 0 1.4rem; clear:both;'>",
-    unsafe_allow_html=True,
-)
+st.markdown('<hr class="clean-separator">', unsafe_allow_html=True)
 
 # ==============================================================================
 # Verifica se há dados
 # ==============================================================================
 if agg_full.get("price_stats", {}).get("count", 0) == 0:
     st.error(
-        '❌ **Nenhum dado encontrado.**\n\n'
-        'Verifique se o MongoDB está rodando e possui dados, ou se os arquivos JSON '
-        'estão presentes em `data/final/`.\n\n'
+        '**Nenhum dado encontrado.**\n\n'
+        'Verifique se o MongoDB está rodando e possui dados.\n\n'
         'Para inserir dados no MongoDB, execute:\n'
         '```bash\n'
-        'python dashboard/seed_mongo.py\n'
+        'python dashboard/seed_mongo_csv.py\n'
         '```'
     )
     st.stop()
@@ -254,44 +268,59 @@ if agg_full.get("price_stats", {}).get("count", 0) == 0:
 # SEÇÃO 1 — Cards de Métricas
 # ==============================================================================
 st.markdown(
-    '<p class="section-label">📊 Resumo Estatístico</p>', unsafe_allow_html=True
+    """
+    <div class="section-header">
+        <span class="title">Resumo</span>
+        <span class="subtitle">Estatísticas dos produtos filtrados</span>
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
 render_metrics(agg_filtered, agg_full)
 
-st.markdown('<br>', unsafe_allow_html=True)
+st.markdown('<div style="height: 1.5rem;"></div>', unsafe_allow_html=True)
 
 # ==============================================================================
-# SEÇÃO 2 — Tabela de dados (paginação server-side)
+# SEÇÃO 2 — Gráficos (lado a lado, sem abas)
 # ==============================================================================
-render_data_table(filters)
-
-st.markdown('<br>', unsafe_allow_html=True)
-
-# ==============================================================================
-# SEÇÃO 3 — Gráficos (Abas)
-# ==============================================================================
-st.markdown('<p class="section-label">📉 Análise Visual</p>', unsafe_allow_html=True)
-st.caption(
-    '💡 **Dica:** Os gráficos ficam mais precisos quando você seleciona um ou mais '
-    '**Produtos Base** no filtro lateral.'
+st.markdown(
+    """
+    <div class="section-header">
+        <span class="title">Análise Visual</span>
+        <span class="subtitle">Selecione Produtos Base nos filtros para maior precisão</span>
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
 
 with st.container():
     render_charts(agg_filtered)
 
-st.markdown('<br>', unsafe_allow_html=True)
+st.markdown('<div style="height: 1.5rem;"></div>', unsafe_allow_html=True)
+
+# ==============================================================================
+# SEÇÃO 3 — Tabela de dados (paginação server-side)
+# ==============================================================================
+render_data_table(filters)
+
+st.markdown('<div style="height: 1.5rem;"></div>', unsafe_allow_html=True)
 
 # ==============================================================================
 # SEÇÃO 4 — Análise Detalhada por Produto Base
 # ==============================================================================
-st.markdown(
-    '<p class="section-label">🔬 Análise Detalhada por Produto Base</p>',
-    unsafe_allow_html=True,
-)
-
 cat_df = agg_filtered.get("category_stats")
 if cat_df is not None and not cat_df.empty:
     import pandas as pd  # noqa: E402
+
+    st.markdown(
+        """
+        <div class="section-header">
+            <span class="title">Detalhamento por Produto Base</span>
+            <span class="subtitle">Comparação de faixas de preço por categoria</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     display_cat = cat_df.copy()
     display_cat = display_cat.rename(columns={
@@ -320,16 +349,16 @@ st.markdown(
     f"""
     <div style="
         margin-top: 3rem;
-        padding: 1.2rem 0;
-        border-top: 1px solid rgba(247,119,9,0.15);
+        padding: 1rem 0;
+        border-top: 1px solid rgba(255,255,255,0.04);
         text-align: center;
-        color: #8da0cc;
-        font-size: 0.72rem;
+        color: #5c6785;
+        font-size: 0.68rem;
+        letter-spacing: 0.02em;
     ">
-        <span style="color: #F77709; font-weight: 700;">Banco de Preços · ALTA/CNPq</span>
-        &nbsp;·&nbsp; Laboratório de Estudos em Modelagem Aplicada (LEMA) · UFPB
-        &nbsp;·&nbsp; {total_count:,} produtos no banco
-        &nbsp;·&nbsp; Fonte: <b>MongoDB</b>
+        <span style="color: #F77709; font-weight: 600;">Banco de Preços</span>
+        &nbsp;·&nbsp; ALTA/CNPq · LEMA/UFPB
+        &nbsp;·&nbsp; {total_count:,} registros
     </div>
     """.replace(',', '.'),
     unsafe_allow_html=True,

@@ -1,5 +1,6 @@
 """
-Componente de Cards de Métricas — opera sobre price_stats agregado.
+Componente de Cards de Métricas — estilo Apple com design minimalista.
+Opera sobre price_stats agregado do MongoDB.
 """
 import streamlit as st
 
@@ -8,7 +9,7 @@ from utils.formatters import fmt_brl
 
 def render_metrics(agg: dict, agg_full: dict) -> None:
     """
-    Renderiza 4 cards de métricas usando dados pré-agregados do MongoDB.
+    Renderiza 4 cards de métricas com design Apple-like.
 
     Args:
         agg      : aggregates com filtros aplicados
@@ -19,7 +20,7 @@ def render_metrics(agg: dict, agg_full: dict) -> None:
 
     count_f = ps.get("count", 0)
     if count_f == 0:
-        st.warning("⚠️ Nenhum produto encontrado com os filtros selecionados.")
+        st.info("Nenhum produto encontrado com os filtros selecionados.")
         return
 
     avg_f   = ps.get("mean", 0) or 0
@@ -31,40 +32,53 @@ def render_metrics(agg: dict, agg_full: dict) -> None:
     max_all = ps_full.get("max",  max_f) or max_f
     cnt_all = ps_full.get("count", count_f) or count_f
 
-    col1, col2, col3, col4 = st.columns(4)
+    # Compute spread (max - min)
+    spread_f = max_f - min_f
+    spread_all = max_all - min_all
+
+    col1, col2, col3, col4, col5 = st.columns(5)
 
     with col1:
         st.metric(
-            label="📊 Preço Médio",
+            label="Preço Médio",
             value=fmt_brl(avg_f),
-            delta=f"{avg_f - avg_all:+.2f} vs. média geral",
+            delta=f"{avg_f - avg_all:+.2f} vs. geral",
             delta_color="inverse",
-            help="Média dos preços filtrados vs. média geral do banco.",
+            help="Média dos preços nos produtos filtrados.",
         )
 
     with col2:
         st.metric(
-            label="📉 Menor Preço",
+            label="Menor Preço",
             value=fmt_brl(min_f),
-            delta=f"{min_f - min_all:+.2f} vs. mínimo geral",
+            delta=f"{min_f - min_all:+.2f} vs. geral",
             delta_color="inverse",
-            help="Menor preço nos produtos filtrados.",
+            help="Menor preço encontrado nos filtros atuais.",
         )
 
     with col3:
         st.metric(
-            label="📈 Maior Preço",
+            label="Maior Preço",
             value=fmt_brl(max_f),
-            delta=f"{max_f - max_all:+.2f} vs. máximo geral",
+            delta=f"{max_f - max_all:+.2f} vs. geral",
             delta_color="normal",
-            help="Maior preço nos produtos filtrados.",
+            help="Maior preço encontrado nos filtros atuais.",
         )
 
     with col4:
         st.metric(
-            label="🔢 Produtos Encontrados",
+            label="Amplitude",
+            value=fmt_brl(spread_f),
+            delta=f"{spread_f - spread_all:+.2f} vs. geral",
+            delta_color="off",
+            help="Diferença entre o maior e o menor preço (dispersão).",
+        )
+
+    with col5:
+        st.metric(
+            label="Produtos",
             value=f"{count_f:,}".replace(",", "."),
             delta=f"{count_f - cnt_all:+d} vs. total",
             delta_color="off",
-            help="Número de produtos após aplicação dos filtros.",
+            help="Quantidade de produtos após filtros.",
         )
