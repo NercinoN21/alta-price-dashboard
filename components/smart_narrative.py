@@ -28,7 +28,7 @@ def render_executive_summary(agg: dict, agg_full: dict) -> None:
     mx      = ps.get("max", 0) or 0
     savings = avg - mn if avg and mn else 0
 
-    # ── Métricas em 4 cards ───────────────────────────────────
+    # ── Métricas e Narrativa ───────────────────────────────────
     st.markdown(
         '<div class="section-header">'
         '<span class="title">Visão Geral</span>'
@@ -36,7 +36,24 @@ def render_executive_summary(agg: dict, agg_full: dict) -> None:
         unsafe_allow_html=True,
     )
 
-    m1, m2, m3, m4 = st.columns(4)
+    insights = _build_insights(ps, sup_df, cat_df, count, avg, mn, mx, savings)
+
+    c_nar, m1, m2, m3, m4 = st.columns([3, 1, 1, 1, 1])
+
+    with c_nar:
+        st.markdown(
+            f"""
+            <div class="narrative-card" style="margin-top: -0.5rem; height: 100%;">
+                <div class="narrative-icon">💡</div>
+                <div class="narrative-body">
+                    <div class="narrative-title">O que os dados dizem</div>
+                    <div class="narrative-text">{insights}</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
     with m1:
         st.metric("Preço Médio", fmt_brl(avg),
                   help="Média de todos os preços nos filtros atuais")
@@ -44,33 +61,12 @@ def render_executive_summary(agg: dict, agg_full: dict) -> None:
         st.metric("Menor Preço", fmt_brl(mn),
                   help="O preço mais baixo encontrado")
     with m3:
-        st.metric("Economia Potencial", fmt_brl(savings),
+        st.metric("Economia", fmt_brl(savings),
                   help="Quanto você economiza comprando pelo menor preço vs. a média")
     with m4:
-        st.metric("Produtos Monitorados",
+        st.metric("Produtos",
                   f"{count:,}".replace(",", "."),
                   help="Total de registros de preços nos filtros atuais")
-
-    # ── Narrativa Inteligente ─────────────────────────────────
-    insights = _build_insights(ps, sup_df, cat_df, count, avg, mn, mx, savings)
-
-    st.markdown(
-        '<div style="height: 0.8rem;"></div>',
-        unsafe_allow_html=True,
-    )
-
-    st.markdown(
-        f"""
-        <div class="narrative-card">
-            <div class="narrative-icon">💡</div>
-            <div class="narrative-body">
-                <div class="narrative-title">O que os dados dizem</div>
-                <div class="narrative-text">{insights}</div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
 
 
 def _build_insights(

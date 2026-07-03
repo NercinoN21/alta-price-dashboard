@@ -3,6 +3,9 @@ Componente Sidebar — Filtros avançados, design Apple-like.
 As opções dos filtros são populadas com dados pré-agregados do MongoDB
 (distinct queries) em vez de derivados do DataFrame completo.
 """
+
+import math
+
 import streamlit as st
 
 from utils.formatters import source_display_name
@@ -20,16 +23,12 @@ def render_sidebar(sidebar_options: dict) -> dict:
         dict com os valores de todos os filtros ativos.
     """
     # Traduz sources técnicas para nomes amigáveis
-    raw_sources    = sidebar_options.get("sources", [])
-    source_map     = {source_display_name(s): s for s in raw_sources}
+    raw_sources = sidebar_options.get("sources", [])
+    source_map = {source_display_name(s): s for s in raw_sources}
     friendly_names = sorted(source_map.keys())
 
     categories = sidebar_options.get("categories", [])
-    locations  = sidebar_options.get("locations", [])
-    p_min      = float(sidebar_options.get("price_min", 0.0))
-    p_max      = float(sidebar_options.get("price_max", 9999.0))
-    if p_min == p_max:
-        p_max = p_min + 1.0
+    locations = sidebar_options.get("locations", [])
 
     with st.sidebar:
         # --- Logo / Header ---
@@ -73,27 +72,6 @@ def render_sidebar(sidebar_options: dict) -> dict:
 
         st.divider()
 
-        # --- Faixa de preço ---
-        st.markdown(
-            '<p class="section-label">Faixa de Preço</p>',
-            unsafe_allow_html=True,
-        )
-        price_range = st.slider(
-            label="Faixa de preço",
-            min_value=p_min,
-            max_value=p_max,
-            value=(
-                max(p_min, st.session_state.get("price_min", p_min)),
-                min(p_max, st.session_state.get("price_max", p_max)),
-            ),
-            step=0.50,
-            format="R$ %.2f",
-            label_visibility="collapsed",
-            key="price_slider",
-        )
-
-        st.divider()
-
         # --- Produto Base (desc_ref) ---
         st.markdown(
             '<p class="section-label">Produto Base</p>',
@@ -102,7 +80,9 @@ def render_sidebar(sidebar_options: dict) -> dict:
         selected_categories = st.multiselect(
             label="Produto Base",
             options=categories,
-            default=[c for c in st.session_state.get("categories", []) if c in categories],
+            default=[
+                c for c in st.session_state.get("categories", []) if c in categories
+            ],
             placeholder="Todos os produtos…",
             label_visibility="collapsed",
             key="categories_select",
@@ -119,7 +99,8 @@ def render_sidebar(sidebar_options: dict) -> dict:
             label="Fornecedores",
             options=friendly_names,
             default=[
-                fn for fn in st.session_state.get("_selected_friendly_sources", [])
+                fn
+                for fn in st.session_state.get("_selected_friendly_sources", [])
                 if fn in friendly_names
             ],
             placeholder="Todos os mercados…",
@@ -127,7 +108,9 @@ def render_sidebar(sidebar_options: dict) -> dict:
             key="sources_select",
         )
         # Converte de volta para os nomes técnicos usados no MongoDB
-        selected_sources = [source_map[fn] for fn in selected_friendly if fn in source_map]
+        selected_sources = [
+            source_map[fn] for fn in selected_friendly if fn in source_map
+        ]
 
         st.divider()
 
@@ -139,8 +122,10 @@ def render_sidebar(sidebar_options: dict) -> dict:
         selected_locations = st.multiselect(
             label="Localização",
             options=locations,
-            default=[l for l in st.session_state.get("locations", []) if l in locations],
-            placeholder="Todas as cidades…",
+            default=[
+                l for l in st.session_state.get("locations", []) if l in locations
+            ],
+            placeholder="Todas localidades…",
             label_visibility="collapsed",
             key="locations_select",
         )
@@ -176,17 +161,14 @@ def render_sidebar(sidebar_options: dict) -> dict:
         )
 
     # Persiste no session_state
-    st.session_state["keyword"]  = keyword
-    st.session_state["price_min"] = price_range[0]
-    st.session_state["price_max"] = price_range[1]
+    st.session_state["keyword"] = keyword
     st.session_state["categories"] = selected_categories
     st.session_state["_selected_friendly_sources"] = selected_friendly
     st.session_state["locations"] = selected_locations
 
     return {
-        "keyword":     keyword,
-        "price_range": price_range,
-        "categories":  selected_categories,
-        "sources":     selected_sources,
-        "locations":   selected_locations,
+        "keyword": keyword,
+        "categories": selected_categories,
+        "sources": selected_sources,
+        "locations": selected_locations,
     }

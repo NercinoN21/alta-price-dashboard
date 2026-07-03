@@ -121,8 +121,8 @@ from db.mongo_client import get_collection_stats, test_connection  # noqa: E402
 # Session state
 # ==============================================================================
 def _init():
-    for k, v in {'keyword': '', 'price_min': 0.0, 'price_max': 9999.0,
-                  'categories': [], 'sources': [], 'locations': [], 'table_page': 1}.items():
+    for k, v in {'keyword': '', 'categories': [], 'sources': [],
+                  'locations': [], 'table_page': 1}.items():
         if k not in st.session_state:
             st.session_state[k] = v
 

@@ -116,6 +116,50 @@
   border-color: var(--border) !important; margin: 0.5rem 0 !important;
 }
 
+/* ── Sidebar Toggle (abrir/fechar) ──────────────────────────── */
+[data-testid="collapsedControl"] {
+  background: var(--bg-sidebar) !important;
+  border: 1px solid rgba(255,255,255,0.08) !important;
+  border-left: none !important;
+  border-radius: 0 var(--r-sm) var(--r-sm) 0 !important;
+  box-shadow: 4px 0 16px rgba(0,0,0,0.4) !important;
+  transition: all 0.2s var(--ease) !important;
+  z-index: 999 !important;
+}
+[data-testid="collapsedControl"]:hover {
+  background: rgba(247,119,9,0.08) !important;
+  border-color: var(--border-a) !important;
+  box-shadow: 4px 0 20px rgba(247,119,9,0.1) !important;
+}
+[data-testid="collapsedControl"] svg {
+  fill: var(--text2) !important;
+}
+[data-testid="collapsedControl"] svg path {
+  fill: var(--text2) !important;
+  stroke: none !important;
+}
+[data-testid="collapsedControl"]:hover svg,
+[data-testid="collapsedControl"]:hover svg path {
+  fill: var(--accent) !important;
+}
+/* Botão de fechar dentro da sidebar */
+[data-testid="stSidebar"] [data-testid="baseButton-header"] {
+  color: var(--text2) !important;
+  background: transparent !important;
+  border-radius: var(--r-sm) !important;
+  transition: all 0.2s var(--ease) !important;
+}
+[data-testid="stSidebar"] [data-testid="baseButton-header"]:hover {
+  background: var(--accent-soft) !important;
+  color: var(--accent) !important;
+}
+[data-testid="stSidebar"] [data-testid="baseButton-header"] svg path {
+  fill: var(--text2) !important;
+}
+[data-testid="stSidebar"] [data-testid="baseButton-header"]:hover svg path {
+  fill: var(--accent) !important;
+}
+
 /* ── Inputs ─────────────────────────────────────────────────── */
 .stTextInput input,
 .stSelectbox select,

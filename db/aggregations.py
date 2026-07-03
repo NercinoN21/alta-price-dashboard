@@ -80,53 +80,47 @@ def _cache_key(filters: dict) -> str:
 @st.cache_data(ttl=300, show_spinner=False)
 def fetch_sidebar_options() -> dict:
     """
-    Retorna as opções dos filtros da sidebar via queries leves ao MongoDB:
-      - categories : valores únicos de desc_ref
-      - sources    : valores únicos de source
-      - locations  : valores únicos de location
-      - price_min  : menor preço na coleção
-      - price_max  : maior preço na coleção
-
-    Usa $group simples — resposta em < 100 ms mesmo para coleções grandes.
+    Retorna as opções dos filtros da sidebar via queries leves ao MongoDB.
+    Trata valores nulos/NaN provenientes do banco para evitar erros de ordenação (TypeError).
     """
     _, db_name, coll_name = _get_mongo_config()
     client = _get_persistent_client()
     if not client:
-        return {"categories": [], "sources": [], "locations": [],
-                "price_min": 0.0, "price_max": 9999.0}
+        return {"categories": [], "sources": [], "locations": []}
 
     coll = client[db_name][coll_name]
 
     try:
         pipeline = [
-            {"$match": {"price": {"$gt": 0}}},
+            {"$match": {"price": {"$gt": 0, "$type": "number"}}},
             {"$group": {
                 "_id": None,
                 "categories": {"$addToSet": "$desc_ref"},
                 "sources":    {"$addToSet": "$source"},
                 "locations":  {"$addToSet": "$location"},
-                "price_min":  {"$min": "$price"},
-                "price_max":  {"$max": "$price"},
             }},
             {"$project": {"_id": 0}},
         ]
+        
         result = list(coll.aggregate(pipeline))
         if not result:
-            return {"categories": [], "sources": [], "locations": [],
-                    "price_min": 0.0, "price_max": 9999.0}
+            return {"categories": [], "sources": [], "locations": []}
 
         r = result[0]
-        return {
-            "categories": sorted([c for c in r.get("categories", []) if c]),
-            "sources":    sorted([s for s in r.get("sources", []) if s]),
-            "locations":  sorted([l for l in r.get("locations", []) if l]),
-            "price_min":  float(r.get("price_min", 0.0)),
-            "price_max":  float(r.get("price_max", 9999.0)),
-        }
-    except Exception:
-        return {"categories": [], "sources": [], "locations": [],
-                "price_min": 0.0, "price_max": 9999.0}
+        
+        categories = sorted([c for c in r.get("categories", []) if isinstance(c, str) and c.strip()])
+        sources    = sorted([s for s in r.get("sources", []) if isinstance(s, str) and s.strip()])
+        locations  = sorted([l for l in r.get("locations", []) if isinstance(l, str) and l.strip()])
 
+        return {
+            "categories": categories,
+            "sources":    sources,
+            "locations":  locations,
+        }
+        
+    except Exception as e:
+        print(f"Erro em fetch_sidebar_options: {e}")
+        return {"categories": [], "sources": [], "locations": []}
 
 # ---------------------------------------------------------------------------
 # Dashboard aggregates (metrics + charts)

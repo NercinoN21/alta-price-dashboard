@@ -8,6 +8,7 @@ Otimizações implementadas:
   - @st.cache_data(TTL) : resultado do fetch fica na memória do servidor;
     múltiplos usuários simultâneos reutilizam o mesmo snapshot.
 """
+
 import os
 from pathlib import Path
 
@@ -129,7 +130,6 @@ def fetch_all_prices(filters: dict | None = None) -> list[dict]:
     try:
         collection = client[db_name][collection_name]
         query = filters or {}
-        # Projeção: reduz drasticamente o volume de dados transferidos
         cursor = collection.find(query, _PROJECTION)
         return list(cursor)
     except Exception:
@@ -146,7 +146,9 @@ def get_collection_stats() -> dict:
 
     try:
         collection = client[db_name][collection_name]
-        total = collection.estimated_document_count()  # mais rápido que count_documents({})
+        total = (
+            collection.estimated_document_count()
+        )  # mais rápido que count_documents({})
         return {"total": total, "connected": True}
     except Exception:
         return {"total": 0, "connected": False}
