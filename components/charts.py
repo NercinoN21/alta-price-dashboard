@@ -146,30 +146,65 @@ def _product_bars(cat_df: pd.DataFrame) -> go.Figure | None:
 
 
 # ═══════════════════════════════════════════════════════════════
-# 3. COMO OS PREÇOS SE DISTRIBUEM?
-#    Histograma com linha de média
+# 3. ONDE OS PREÇOS SÃO MAIS ALTOS? (por estado)
+#    Envelope: barra de min a max com ponto na média
 # ═══════════════════════════════════════════════════════════════
-def _histogram(bkt_df: pd.DataFrame, ps: dict) -> go.Figure | None:
-    if bkt_df.empty or "bucket_start" not in bkt_df.columns:
+def _location_bars(loc_df: pd.DataFrame) -> go.Figure | None:
+    if loc_df.empty or "state" not in loc_df.columns:
         return None
 
-    fig = go.Figure(go.Bar(
-        x=bkt_df["bucket_start"], y=bkt_df["count"],
-        marker=dict(color=ACC, opacity=0.75, cornerradius=3),
-        hovertemplate="Faixa: R$ %{x:.2f}<br>%{y} produtos<extra></extra>",
-    ))
+    d = loc_df.copy().sort_values("mean", ascending=True).reset_index(drop=True)
+    if d.empty:
+        return None
 
-    avg = ps.get("mean", 0) or 0
-    if avg:
-        fig.add_vline(
-            x=avg, line_dash="dot", line_color=TXT2, line_width=1,
-            annotation_text=f"Média R$ {avg:.2f}",
-            annotation_font_color=TXT2, annotation_font_size=10,
+    n = len(d)
+    bar_colors = []
+    for i in range(n):
+        ratio = i / max(n - 1, 1)
+        if ratio < 0.35:
+            bar_colors.append(GREEN)
+        elif ratio > 0.65:
+            bar_colors.append(RED)
+        else:
+            bar_colors.append(ACC)
+
+    fig = go.Figure()
+
+    # Linha de amplitude (envelope min->max)
+    for _, row in d.iterrows():
+        fig.add_shape(
+            type="line",
+            x0=row["min"], x1=row["max"],
+            y0=row["state"], y1=row["state"],
+            line=dict(color="rgba(255,255,255,0.15)", width=7),
         )
 
+    # Barras de média
+    fig.add_trace(go.Bar(
+        y=d["state"],
+        x=d["mean"],
+        orientation="h",
+        marker=dict(color=bar_colors, cornerradius=5),
+        text=d["mean"].apply(lambda v: f"R$ {v:.2f}"),
+        textposition="outside",
+        textfont=dict(size=10, color=TXT2),
+        hovertemplate=(
+            "<b>%{y}</b><br>"
+            "Média: R$ %{x:.2f}<br>"
+            "Mínimo: R$ %{customdata[0]:.2f}<br>"
+            "Máximo: R$ %{customdata[1]:.2f}<br>"
+            "%{customdata[2]} registros"
+            "<extra></extra>"
+        ),
+        customdata=d[["min", "max", "count"]].values,
+        name="Preço médio",
+    ))
+
     fig.update_layout(**_L(
+        yaxis=dict(tickfont=dict(color=TXT, size=12)),
         xaxis=dict(tickprefix="R$ "),
-        height=300, showlegend=False, bargap=0.06,
+        height=max(220, n * 52 + 50),
+        bargap=0.32, showlegend=False,
     ))
     return fig
 
@@ -238,24 +273,23 @@ def render_charts(agg: dict) -> None:
     cat  = agg.get("category_stats", pd.DataFrame())
     sup  = agg.get("supplier_stats", pd.DataFrame())
     time = agg.get("temporal_stats", pd.DataFrame())
-    bkt  = agg.get("price_buckets", pd.DataFrame())
-    ps   = agg.get("price_stats", {})
+    loc  = agg.get("location_stats", pd.DataFrame())
 
     if all(df.empty if isinstance(df, pd.DataFrame) else not df
-           for df in [cat, sup, time, bkt]):
+           for df in [cat, sup, time, loc]):
         st.info("Nenhum dado para exibir.")
         return
 
-    # Row 1: A pergunta principal + histograma
+    # Row 1: Fornecedor + preço por estado
     c1, c2 = st.columns([1.2, 1])
     with c1:
         _card(_supplier_bars(sup),
               "Onde comprar mais barato?",
               "🟢 Mais barato · 🟠 Intermediário · 🔴 Mais caro")
     with c2:
-        _card(_histogram(bkt, ps),
-              "Como os preços se distribuem?",
-              "Quantidade de produtos em cada faixa de preço")
+        _card(_location_bars(loc),
+              "Quais estados têm preços mais altos?",
+              "Preço médio por estado · Linha cinza = amplitude mínimo–máximo")
 
     # Row 2: Produtos + Volume por fornecedor
     c3, c4 = st.columns([1.2, 1])
