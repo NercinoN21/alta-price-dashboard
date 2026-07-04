@@ -30,15 +30,15 @@ import streamlit as st  # noqa: E402
 # Configuração da página
 # ==============================================================================
 st.set_page_config(
-    page_title='Banco de Preços · ALTA/CNPq',
-    page_icon='💰',
-    layout='wide',
-    initial_sidebar_state='expanded',
+    page_title="Banco de Preços · ALTA/CNPq",
+    page_icon="💰",
+    layout="wide",
+    initial_sidebar_state="expanded",
     menu_items={
-        'About': (
-            '## Banco de Preços ALTA/CNPq\n\n'
-            'Monitoramento de preços de supermercados do Nordeste Brasileiro.\n\n'
-            '**Projeto:** ALTA/CNPq · **Lab:** LEMA/UFPB'
+        "About": (
+            "## Banco de Preços ALTA/CNPq\n\n"
+            "Monitoramento de preços de supermercados do Nordeste Brasileiro.\n\n"
+            "**Projeto:** ALTA/CNPq · **Lab:** LEMA/UFPB"
         ),
     },
 )
@@ -46,9 +46,9 @@ st.set_page_config(
 # ==============================================================================
 # CSS
 # ==============================================================================
-_CSS_PATH = _DASHBOARD_DIR / 'styles' / 'main.css'
-with open(_CSS_PATH, encoding='utf-8') as _f:
-    st.markdown(f'<style>{_f.read()}</style>', unsafe_allow_html=True)
+_CSS_PATH = _DASHBOARD_DIR / "styles" / "main.css"
+with open(_CSS_PATH, encoding="utf-8") as _f:
+    st.markdown(f"<style>{_f.read()}</style>", unsafe_allow_html=True)
 
 
 # ==============================================================================
@@ -56,13 +56,13 @@ with open(_CSS_PATH, encoding='utf-8') as _f:
 # ==============================================================================
 def check_password():
     def password_entered():
-        if st.session_state['password_input'] == st.secrets.get('password', 'lema123'):
-            st.session_state['password_correct'] = True
-            del st.session_state['password_input']
+        if st.session_state["password_input"] == st.secrets.get("password", "lema123"):
+            st.session_state["password_correct"] = True
+            del st.session_state["password_input"]
         else:
-            st.session_state['password_correct'] = False
+            st.session_state["password_correct"] = False
 
-    if st.session_state.get('password_correct', False):
+    if st.session_state.get("password_correct", False):
         return True
 
     # Orbs animados
@@ -75,7 +75,7 @@ def check_password():
 
     _, center, _ = st.columns([1, 1.5, 1])
     with center:
-        st.markdown('<br><br><br>', unsafe_allow_html=True)
+        st.markdown("<br><br><br>", unsafe_allow_html=True)
         st.markdown(
             """
             <div class="login-card">
@@ -93,13 +93,19 @@ def check_password():
             unsafe_allow_html=True,
         )
         st.text_input(
-            'Senha', type='password', on_change=password_entered,
-            key='password_input', label_visibility='collapsed',
-            placeholder='Digite a senha de acesso…',
+            "Senha",
+            type="password",
+            on_change=password_entered,
+            key="password_input",
+            label_visibility="collapsed",
+            placeholder="Digite a senha de acesso…",
         )
-        if 'password_correct' in st.session_state and not st.session_state['password_correct']:
-            st.error('Senha incorreta. Tente novamente.')
-        st.markdown('</div>', unsafe_allow_html=True)
+        if (
+            "password_correct" in st.session_state
+            and not st.session_state["password_correct"]
+        ):
+            st.error("Senha incorreta. Tente novamente.")
+        st.markdown("</div>", unsafe_allow_html=True)
 
     return False
 
@@ -110,36 +116,86 @@ if not check_password():
 # ==============================================================================
 # Imports pós-autenticação
 # ==============================================================================
-from components.charts import render_charts                    # noqa: E402
-from components.data_table import render_data_table            # noqa: E402
+from components.charts import render_charts  # noqa: E402
+from components.data_table import render_data_table  # noqa: E402
+from components.sidebar import render_sidebar  # noqa: E402
 from components.smart_narrative import render_executive_summary  # noqa: E402
-from components.sidebar import render_sidebar                  # noqa: E402
-from db.aggregations import _cache_key, fetch_dashboard_aggregates, fetch_sidebar_options  # noqa: E402
+from db.aggregations import (  # noqa: E402
+    _cache_key,
+    fetch_dashboard_aggregates,
+    fetch_sidebar_options,
+)
 from db.mongo_client import get_collection_stats, test_connection  # noqa: E402
+
 
 # ==============================================================================
 # Session state
 # ==============================================================================
 def _init():
-    for k, v in {'keyword': '', 'categories': [], 'sources': [],
-                  'locations': [], 'table_page': 1}.items():
+    for k, v in {
+        "keyword": "",
+        "categories": [],
+        "sources": [],
+        "locations": [],
+        "states": [],
+        "table_page": 1,
+    }.items():
         if k not in st.session_state:
             st.session_state[k] = v
+
 
 _init()
 
 # ==============================================================================
 # Sidebar + Agregações
 # ==============================================================================
-sidebar_opts = fetch_sidebar_options()
-filters = render_sidebar(sidebar_opts)
+# sidebar_opts_full traz TODAS as opções (sem filtros) — usado como base
+# para resolver nomes amigáveis de fornecedores.
+sidebar_opts_full = fetch_sidebar_options()
+# A sidebar renderiza e devolve os filtros escolhidos; internamente ela
+# chama fetch_sidebar_options com os filtros parciais para ser reativa.
+filters = render_sidebar(sidebar_opts_full)
 
-fk      = _cache_key(filters)
+fk = _cache_key(filters)
 fk_full = _cache_key({})
 
-with st.spinner(''):
-    agg_filtered = fetch_dashboard_aggregates(fk, filters)
-    agg_full     = fetch_dashboard_aggregates(fk_full, {})
+# Loading temático alinhado ao design do projeto
+_loading_placeholder = st.empty()
+_loading_placeholder.markdown(
+    """
+    <div style="
+        display:flex; flex-direction:column; align-items:center;
+        justify-content:center; gap:1rem;
+        padding: 3rem 1rem;
+        animation: fadeIn 0.4s ease both;
+    ">
+        <div style="font-size:2.4rem; animation: float 2s ease-in-out infinite;">💰</div>
+        <div style="
+            font-size:0.82rem; font-weight:600; color:#F77709;
+            letter-spacing:0.12em; text-transform:uppercase;
+        ">Carregando dados</div>
+        <div style="
+            font-size:0.68rem; color:#5c6785; text-align:center;
+            max-width:260px; line-height:1.7;
+        ">
+            Consultando o banco de preços<br>
+            <span style="color:#4e5873;">ALTA/CNPq · LEMA/UFPB</span>
+        </div>
+        <div style="
+            width:180px; height:3px; border-radius:99px;
+            background: linear-gradient(90deg, #F77709, #ff9f43, #F77709);
+            background-size: 200% 100%;
+            animation: shimmer 1.6s linear infinite;
+        "></div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+agg_filtered = fetch_dashboard_aggregates(fk, filters)
+agg_full = fetch_dashboard_aggregates(fk_full, {})
+
+_loading_placeholder.empty()
 
 # ==============================================================================
 # HEADER
@@ -163,14 +219,17 @@ with h_left:
     )
 
 with h_right:
-    st.markdown("<div style='padding-top:0.8rem; text-align:right;'>", unsafe_allow_html=True)
+    st.markdown(
+        "<div style='padding-top:0.8rem; text-align:right;'>", unsafe_allow_html=True
+    )
     if test_connection():
         stats = get_collection_stats()
-        td = stats.get('total', 0)
+        td = stats.get("total", 0)
         st.markdown(
             f'<div class="status-badge status-mongo" style="float:right;">'
-            f'<span style="font-size:0.45rem;">●</span> MongoDB · {td:,} docs</div>'
-            .replace(',', '.'),
+            f'<span style="font-size:0.45rem;">●</span> MongoDB · {td:,} docs</div>'.replace(
+                ",", "."
+            ),
             unsafe_allow_html=True,
         )
     else:
@@ -179,7 +238,7 @@ with h_right:
             '<span style="font-size:0.45rem;">●</span> Modo Local</div>',
             unsafe_allow_html=True,
         )
-    st.markdown('</div>', unsafe_allow_html=True)
+    st.markdown("</div>", unsafe_allow_html=True)
 
 st.markdown('<hr class="clean-sep">', unsafe_allow_html=True)
 
@@ -187,7 +246,9 @@ st.markdown('<hr class="clean-sep">', unsafe_allow_html=True)
 # Sem dados?
 # ==============================================================================
 if agg_full.get("price_stats", {}).get("count", 0) == 0:
-    st.error('**Nenhum dado encontrado.** Execute: `python dashboard/seed_mongo_csv.py`')
+    st.error(
+        "**Nenhum dado encontrado.** Execute: `python dashboard/seed_mongo_csv.py`"
+    )
     st.stop()
 
 # ==============================================================================
@@ -210,7 +271,7 @@ st.markdown(
     '<div class="section-header">'
     '<span class="title">Análise Tática</span>'
     '<span class="subtitle">Clique nos filtros laterais para explorar os dados</span>'
-    '</div>',
+    "</div>",
     unsafe_allow_html=True,
 )
 
@@ -240,10 +301,10 @@ st.markdown(
         font-size:0.65rem; letter-spacing:0.03em;
         animation: fadeIn 1s ease both; animation-delay:0.5s;
     ">
-        <span style="color:#F77709; font-weight:600;">Banco de Preços</span>
+        <span style="color:#F77709; font-weight:600;">Banco de Preços
         &nbsp;·&nbsp; ALTA/CNPq · LEMA/UFPB
-        &nbsp;·&nbsp; {tc:,} registros
+        &nbsp;·&nbsp; {tc:,} registros</span>
     </div>
-    """.replace(',', '.'),
+    """.replace(",", "."),
     unsafe_allow_html=True,
 )
