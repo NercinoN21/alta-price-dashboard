@@ -111,11 +111,11 @@ def render_sidebar(sidebar_opts_full: dict) -> dict:
 
         # --- Busca por palavra-chave ---
         st.markdown(
-            '<p class="section-label">Busca por Produto</p>',
+            '<p class="section-label">Busca por Descrição</p>',
             unsafe_allow_html=True,
         )
         st.text_input(
-            label="Busca por produto",
+            label="Busca por descrição",
             placeholder="Ex: Leite, Coca-Cola, Arroz…",
             value=kw_val,
             label_visibility="collapsed",
