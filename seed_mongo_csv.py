@@ -5,7 +5,7 @@ Lê o arquivo dados_combinados.csv (schema novo) e insere/atualiza os registros
 no MongoDB via upsert por (description + source + year_month).
 
 Schema esperado do CSV:
-  description, unit, price, location, source, und_val, und_med,
+  description, price, location, source, und_val, und_med,
   preco_kg, codg_item, desc_ref, match_score, year_month
 
 Uso:
@@ -46,7 +46,7 @@ DEFAULT_CSV = _DASHBOARD_DIR / "dados_combinados.csv"
 
 # Campos numéricos para conversão segura
 _FLOAT_COLS = ["price", "und_val", "preco_kg", "codg_item", "match_score"]
-_STR_COLS = ["description", "unit", "location", "source", "und_med", "desc_ref", "year_month"]
+_STR_COLS = ["description", "location", "source", "und_med", "desc_ref", "year_month"]
 
 
 # ---------------------------------------------------------------------------
@@ -99,7 +99,7 @@ def load_csv(filepath: Path) -> pd.DataFrame:
     _info(f"  → {len(df):,} linhas brutas lidas")
 
     # --- Garante colunas esperadas ----------------------------------------
-    expected = ["description", "unit", "price", "location", "source",
+    expected = ["description", "price", "location", "source",
                 "und_val", "und_med", "preco_kg", "codg_item", "desc_ref",
                 "match_score", "year_month"]
     missing = [c for c in expected if c not in df.columns]
@@ -151,7 +151,6 @@ def upsert_batch(collection, batch_df: pd.DataFrame, dry_run: bool) -> tuple[int
     for row in batch_df.itertuples(index=False):
         doc = {
             "description": row.description,
-            "unit":        getattr(row, "unit", None),
             "price":       row.price,
             "location":    row.location,
             "source":      row.source,
