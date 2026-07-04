@@ -1,34 +1,86 @@
 """
 Componente Sidebar — Filtros avançados, design Apple-like.
-As opções dos filtros são populadas com dados pré-agregados do MongoDB
-(distinct queries) em vez de derivados do DataFrame completo.
-"""
 
-import math
+Reatividade automática:
+  Cada widget usa `on_change` para gravar o novo valor no session_state e
+  acionar `st.rerun()` imediatamente — assim as outras listas se atualizam
+  sem precisar clicar em nenhum botão.
+
+O filtro de localidade opera por estado (texto antes da primeira vírgula
+no campo location do MongoDB).
+"""
 
 import streamlit as st
 
+from db.aggregations import _cache_key, fetch_sidebar_options
 from utils.formatters import source_display_name
 
 
-def render_sidebar(sidebar_options: dict) -> dict:
+# ── Callbacks de reatividade ──────────────────────────────────────────────────
+
+def _on_change_categories():
+    st.session_state["categories"] = st.session_state.get("categories_select", [])
+    st.rerun()
+
+
+def _on_change_sources():
+    st.session_state["_selected_friendly_sources"] = st.session_state.get("sources_select", [])
+    st.rerun()
+
+
+def _on_change_states():
+    st.session_state["states"] = st.session_state.get("states_select", [])
+    st.rerun()
+
+
+def _on_change_keyword():
+    st.session_state["keyword"] = st.session_state.get("keyword_input", "")
+    st.rerun()
+
+
+# ── Render principal ──────────────────────────────────────────────────────────
+
+def render_sidebar(sidebar_opts_full: dict) -> dict:
     """
     Renderiza a sidebar com todos os filtros avançados.
 
+    Os filtros são reativos: ao selecionar qualquer valor, a página é
+    rerenderizada imediatamente e as outras listas se atualizam com base
+    no contexto atual.
+
     Args:
-        sidebar_options: resultado de fetch_sidebar_options() contendo:
-            {categories, sources, locations, price_min, price_max}
+        sidebar_opts_full: resultado de fetch_sidebar_options() sem filtros,
+            usado para resolver nomes amigáveis de fontes.
 
     Returns:
         dict com os valores de todos os filtros ativos.
     """
-    # Traduz sources técnicas para nomes amigáveis
-    raw_sources = sidebar_options.get("sources", [])
-    source_map = {source_display_name(s): s for s in raw_sources}
-    friendly_names = sorted(source_map.keys())
+    # ── Lê valores atuais da sessão ───────────────────────────────────────
+    kw_val       = st.session_state.get("keyword", "")
+    cats_val     = st.session_state.get("categories", [])
+    friendly_val = st.session_state.get("_selected_friendly_sources", [])
+    states_val   = st.session_state.get("states", [])
 
-    categories = sidebar_options.get("categories", [])
-    locations = sidebar_options.get("locations", [])
+    # Converte nomes amigáveis → técnicos usando o mapa completo
+    _raw_sources_full = sidebar_opts_full.get("sources", [])
+    _source_map_full  = {source_display_name(s): s for s in _raw_sources_full}
+    sources_val = [_source_map_full[fn] for fn in friendly_val if fn in _source_map_full]
+
+    # ── Busca opções reativas (filtradas pelo contexto atual) ─────────────
+    partial_filters = {
+        "keyword":    kw_val,
+        "categories": cats_val,
+        "sources":    sources_val,
+        "states":     states_val,
+    }
+    partial_key = _cache_key(partial_filters)
+    sidebar_opts = fetch_sidebar_options(filters_key=partial_key, filters=partial_filters)
+
+    categories     = sidebar_opts.get("categories", [])
+    raw_sources    = sidebar_opts.get("sources", [])
+    source_map     = {source_display_name(s): s for s in raw_sources}
+    friendly_names = sorted(source_map.keys())
+    states         = sidebar_opts.get("states", [])
 
     with st.sidebar:
         # --- Logo / Header ---
@@ -62,30 +114,30 @@ def render_sidebar(sidebar_options: dict) -> dict:
             '<p class="section-label">Busca por Produto</p>',
             unsafe_allow_html=True,
         )
-        keyword = st.text_input(
+        st.text_input(
             label="Busca por produto",
             placeholder="Ex: Leite, Coca-Cola, Arroz…",
-            value=st.session_state.get("keyword", ""),
+            value=kw_val,
             label_visibility="collapsed",
             key="keyword_input",
+            on_change=_on_change_keyword,
         )
 
         st.divider()
 
-        # --- Produto Base (desc_ref) ---
+        # --- Produto Base ---
         st.markdown(
             '<p class="section-label">Produto Base</p>',
             unsafe_allow_html=True,
         )
-        selected_categories = st.multiselect(
+        st.multiselect(
             label="Produto Base",
             options=categories,
-            default=[
-                c for c in st.session_state.get("categories", []) if c in categories
-            ],
+            default=[c for c in cats_val if c in categories],
             placeholder="Todos os produtos…",
             label_visibility="collapsed",
             key="categories_select",
+            on_change=_on_change_categories,
         )
 
         st.divider()
@@ -95,52 +147,65 @@ def render_sidebar(sidebar_options: dict) -> dict:
             '<p class="section-label">Fornecedor</p>',
             unsafe_allow_html=True,
         )
-        selected_friendly = st.multiselect(
+        st.multiselect(
             label="Fornecedores",
             options=friendly_names,
-            default=[
-                fn
-                for fn in st.session_state.get("_selected_friendly_sources", [])
-                if fn in friendly_names
-            ],
+            default=[fn for fn in friendly_val if fn in friendly_names],
             placeholder="Todos os mercados…",
             label_visibility="collapsed",
             key="sources_select",
+            on_change=_on_change_sources,
         )
-        # Converte de volta para os nomes técnicos usados no MongoDB
-        selected_sources = [
-            source_map[fn] for fn in selected_friendly if fn in source_map
-        ]
 
         st.divider()
 
-        # --- Localização ---
+        # --- Localização por Estado ---
         st.markdown(
-            '<p class="section-label">Localização</p>',
+            '<p class="section-label">Estado</p>',
             unsafe_allow_html=True,
         )
-        selected_locations = st.multiselect(
-            label="Localização",
-            options=locations,
-            default=[
-                l for l in st.session_state.get("locations", []) if l in locations
-            ],
-            placeholder="Todas localidades…",
+        st.multiselect(
+            label="Estado",
+            options=states,
+            default=[s for s in states_val if s in states],
+            placeholder="Todos os estados…",
             label_visibility="collapsed",
-            key="locations_select",
+            key="states_select",
+            on_change=_on_change_states,
         )
 
-        # --- Botão de atualização manual ---
+        # --- Sync do banco ---
         st.divider()
+        st.markdown(
+            """
+            <div style="
+                font-size:0.6rem; color:#5c6785;
+                letter-spacing:0.08em; text-transform:uppercase;
+                font-weight:600; margin-bottom:0.4rem;
+            ">Sincronização</div>
+            <div style="
+                font-size:0.62rem; color:#4e5873;
+                line-height:1.6; margin-bottom:0.7rem;
+            ">
+                Força nova leitura do banco MongoDB,
+                descartando o cache local (30 min).
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
         if st.button(
-            "Atualizar dados",
+            "🔃  Sincronizar com o Banco",
             use_container_width=True,
-            help="Recarrega os dados do banco MongoDB.",
+            help=(
+                "Descarta o cache e busca dados atualizados diretamente "
+                "do MongoDB. Use apenas quando souber que novos dados "
+                "foram inseridos."
+            ),
         ):
             st.cache_data.clear()
             st.rerun()
 
-        # --- Rodapé da sidebar ---
+        # --- Rodapé ---
         st.markdown(
             """
             <div style="
@@ -160,15 +225,24 @@ def render_sidebar(sidebar_options: dict) -> dict:
             unsafe_allow_html=True,
         )
 
-    # Persiste no session_state
-    st.session_state["keyword"] = keyword
-    st.session_state["categories"] = selected_categories
+    # ── Lê os valores definitivos após o render ───────────────────────────
+    selected_categories = st.session_state.get("categories_select", [])
+    selected_friendly   = st.session_state.get("sources_select", [])
+    selected_states     = st.session_state.get("states_select", [])
+    keyword             = st.session_state.get("keyword_input", "")
+
+    # Converte nomes amigáveis → técnicos para o retorno
+    selected_sources = [source_map[fn] for fn in selected_friendly if fn in source_map]
+
+    # Persiste no session_state para a próxima rodada reativa
+    st.session_state["keyword"]                    = keyword
+    st.session_state["categories"]                 = selected_categories
     st.session_state["_selected_friendly_sources"] = selected_friendly
-    st.session_state["locations"] = selected_locations
+    st.session_state["states"]                     = selected_states
 
     return {
-        "keyword": keyword,
+        "keyword":    keyword,
         "categories": selected_categories,
-        "sources": selected_sources,
-        "locations": selected_locations,
+        "sources":    selected_sources,
+        "states":     selected_states,
     }
