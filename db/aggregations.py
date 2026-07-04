@@ -34,7 +34,7 @@ def _filters_to_mongo(filters: dict) -> dict:
     Converte o dicionário de filtros da sidebar em um query dict do MongoDB.
 
     Args:
-        filters: {keyword, price_range, categories, sources, locations}
+        filters: {keyword, price_range, categories, sources, locations, states}
 
     Returns:
         dict MongoDB query
@@ -63,6 +63,13 @@ def _filters_to_mongo(filters: dict) -> dict:
     if locations:
         query["location"] = {"$in": locations}
 
+    # Filtro por estado (tudo antes da primeira vírgula no campo location)
+    states = filters.get("states") or []
+    if states and not locations:
+        # Usamos regex OR para cada estado selecionado
+        state_patterns = [{"location": {"$regex": f"^{s}(,.*)?$", "$options": "i"}} for s in states]
+        query["$or"] = state_patterns
+
     return query
 
 
@@ -77,56 +84,100 @@ def _cache_key(filters: dict) -> str:
 # Sidebar options
 # ---------------------------------------------------------------------------
 
-@st.cache_data(ttl=300, show_spinner=False)
-def fetch_sidebar_options() -> dict:
+@st.cache_data(ttl=1800, show_spinner=False)
+def fetch_sidebar_options(filters_key: str = "", filters: dict | None = None) -> dict:
     """
     Retorna as opções dos filtros da sidebar via queries leves ao MongoDB.
-    Trata valores nulos/NaN provenientes do banco para evitar erros de ordenação (TypeError).
+    Quando ``filters`` é fornecido, as opções são reativas (filtradas pelos
+    filtros ativos), para que a sidebar mostre apenas valores consistentes
+    com a seleção atual.
+
+    Args:
+        filters_key: hash dos filtros ativos (para cache diferenciado)
+        filters: dicionário de filtros ativos (opcional)
     """
+    filters = filters or {}
     _, db_name, coll_name = _get_mongo_config()
     client = _get_persistent_client()
     if not client:
-        return {"categories": [], "sources": [], "locations": []}
+        return {"categories": [], "sources": [], "locations": [], "states": []}
 
     coll = client[db_name][coll_name]
 
     try:
-        pipeline = [
-            {"$match": {"price": {"$gt": 0, "$type": "number"}}},
-            {"$group": {
-                "_id": None,
-                "categories": {"$addToSet": "$desc_ref"},
-                "sources":    {"$addToSet": "$source"},
-                "locations":  {"$addToSet": "$location"},
-            }},
+        base_query = {"price": {"$gt": 0, "$type": "number"}}
+
+        # Para cada dimensão da sidebar, usamos os filtros das OUTRAS dimensões
+        # (não do próprio campo), para que a lista reflita o contexto selecionado.
+
+        def _options_for(exclude_field: str) -> dict:
+            """Monta query excluindo filtro do próprio campo."""
+            f = {k: v for k, v in filters.items() if k != exclude_field}
+            q = {**base_query, **_filters_to_mongo(f)}
+            return q
+
+        # ── Categorias disponíveis dado o contexto de fontes + localidades ──
+        cat_pipeline = [
+            {"$match": _options_for("categories")},
+            {"$group": {"_id": None, "categories": {"$addToSet": "$desc_ref"}}},
             {"$project": {"_id": 0}},
         ]
-        
-        result = list(coll.aggregate(pipeline))
-        if not result:
-            return {"categories": [], "sources": [], "locations": []}
 
-        r = result[0]
-        
-        categories = sorted([c for c in r.get("categories", []) if isinstance(c, str) and c.strip()])
-        sources    = sorted([s for s in r.get("sources", []) if isinstance(s, str) and s.strip()])
-        locations  = sorted([l for l in r.get("locations", []) if isinstance(l, str) and l.strip()])
+        # ── Fornecedores disponíveis dado o contexto de categorias + localidades ──
+        src_pipeline = [
+            {"$match": _options_for("sources")},
+            {"$group": {"_id": None, "sources": {"$addToSet": "$source"}}},
+            {"$project": {"_id": 0}},
+        ]
+
+        # ── Localidades disponíveis dado o contexto de categorias + fornecedores ──
+        loc_pipeline = [
+            {"$match": _options_for("locations")},
+            {"$group": {"_id": None, "locations": {"$addToSet": "$location"}}},
+            {"$project": {"_id": 0}},
+        ]
+
+        cat_res = list(coll.aggregate(cat_pipeline))
+        src_res = list(coll.aggregate(src_pipeline))
+        loc_res = list(coll.aggregate(loc_pipeline))
+
+        categories = sorted([
+            c for c in (cat_res[0].get("categories", []) if cat_res else [])
+            if isinstance(c, str) and c.strip()
+        ])
+        sources = sorted([
+            s for s in (src_res[0].get("sources", []) if src_res else [])
+            if isinstance(s, str) and s.strip()
+        ])
+        raw_locations = [
+            l for l in (loc_res[0].get("locations", []) if loc_res else [])
+            if isinstance(l, str) and l.strip()
+        ]
+        locations = sorted(raw_locations)
+
+        # Extrai estados únicos (texto antes da primeira vírgula)
+        states = sorted(set(
+            loc.split(",")[0].strip()
+            for loc in raw_locations
+            if loc and isinstance(loc, str)
+        ))
 
         return {
             "categories": categories,
             "sources":    sources,
             "locations":  locations,
+            "states":     states,
         }
-        
+
     except Exception as e:
         print(f"Erro em fetch_sidebar_options: {e}")
-        return {"categories": [], "sources": [], "locations": []}
+        return {"categories": [], "sources": [], "locations": [], "states": []}
 
 # ---------------------------------------------------------------------------
 # Dashboard aggregates (metrics + charts)
 # ---------------------------------------------------------------------------
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=1800, show_spinner=False)
 def fetch_dashboard_aggregates(filters_key: str, filters: dict) -> dict:
     """
     Roda um conjunto de pipelines de agregação no MongoDB e devolve um dict
@@ -217,29 +268,41 @@ def fetch_dashboard_aggregates(filters_key: str, filters: dict) -> dict:
         ]
         time_df = pd.DataFrame(list(coll.aggregate(time_pipeline)))
 
-        # 5. Histograma de preços via $bucketAuto (20 buckets adaptativos)
-        bucket_pipeline = [
+        # 5. Preço médio por localidade (estado = texto antes da 1ª vírgula)
+        loc_pipeline = [
             match,
-            {"$bucketAuto": {
-                "groupBy": "$price",
-                "buckets": 40,
-                "output":  {"count": {"$sum": 1}},
+            {"$match": {"location": {"$exists": True, "$ne": None, "$ne": ""}}},
+            {"$addFields": {
+                "state": {
+                    "$trim": {
+                        "input": {
+                            "$arrayElemAt": [{"$split": ["$location", ","]}, 0]
+                        }
+                    }
+                }
             }},
+            {"$group": {
+                "_id":   "$state",
+                "mean":  {"$avg": "$price"},
+                "min":   {"$min": "$price"},
+                "max":   {"$max": "$price"},
+                "count": {"$sum": 1},
+            }},
+            {"$sort": {"mean": 1}},
             {"$project": {
                 "_id": 0,
-                "bucket_start": "$_id.min",
-                "bucket_end":   "$_id.max",
-                "count": 1,
+                "state": "$_id",
+                "mean": 1, "min": 1, "max": 1, "count": 1,
             }},
         ]
-        bucket_df = pd.DataFrame(list(coll.aggregate(bucket_pipeline)))
+        loc_df = pd.DataFrame(list(coll.aggregate(loc_pipeline)))
 
         return {
-            "price_stats":    price_stats,
-            "category_stats": cat_df,
-            "supplier_stats": sup_df,
-            "temporal_stats": time_df,
-            "price_buckets":  bucket_df,
+            "price_stats":     price_stats,
+            "category_stats":  cat_df,
+            "supplier_stats":  sup_df,
+            "temporal_stats":  time_df,
+            "location_stats":  loc_df,
         }
 
     except Exception:
@@ -252,7 +315,7 @@ def _empty_aggregates() -> dict:
         "category_stats": pd.DataFrame(),
         "supplier_stats": pd.DataFrame(),
         "temporal_stats": pd.DataFrame(),
-        "price_buckets":  pd.DataFrame(),
+        "location_stats": pd.DataFrame(),
     }
 
 
@@ -260,7 +323,7 @@ def _empty_aggregates() -> dict:
 # Tabela paginada (raw docs)
 # ---------------------------------------------------------------------------
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=1800, show_spinner=False)
 def fetch_raw_page(
     filters_key: str,
     filters: dict,
@@ -293,7 +356,7 @@ def fetch_raw_page(
         return []
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=1800, show_spinner=False)
 def fetch_total_count(filters_key: str, filters: dict) -> int:
     """Conta os documentos que atendem aos filtros (para paginação)."""
     _, db_name, coll_name = _get_mongo_config()
