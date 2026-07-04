@@ -509,11 +509,164 @@ small { color: var(--text2) !important; }
   border: 1px solid rgba(52,199,89,0.15);
 }
 
-/* ── Mobile ─────────────────────────────────────────────────── */
-@media (max-width: 768px) {
-  .block-container { padding: 1rem !important; }
-  h1.dashboard-title { font-size: 1.5rem !important; }
-  [data-testid="stMetric"] { padding: 1rem !important; }
-  [data-testid="stMetricValue"] { font-size: 1.2rem !important; }
-  .login-orb { display: none; }
+/* ══════════════════════════════════════════════════════════════
+   RESPONSIVIDADE — Tablet (≤1024px) e Mobile (≤640px)
+   ══════════════════════════════════════════════════════════════ */
+
+/* ── Tablet (641–1024px) ────────────────────────────────────── */
+@media (max-width: 1024px) {
+  /* Reduz padding lateral */
+  .block-container {
+    padding: 1.2rem 1.4rem 2rem !important;
+  }
+
+  /* Título um pouco menor */
+  h1.dashboard-title {
+    font-size: 1.6rem !important;
+  }
+
+  /* Cards de métricas: fonte menor */
+  [data-testid="stMetricValue"] {
+    font-size: 1.35rem !important;
+  }
+  [data-testid="stMetric"] {
+    padding: 1.2rem !important;
+  }
+
+  /* Charts um toque mais compactos */
+  .chart-card {
+    padding: 1rem 1rem 0.3rem !important;
+  }
+  .chart-question {
+    font-size: 0.84rem !important;
+  }
+
+  /* Sidebar ligeiramente mais estreita */
+  [data-testid="stSidebar"] .block-container {
+    padding: 1.2rem 1rem !important;
+  }
 }
+
+/* ── Mobile (≤640px) ────────────────────────────────────────── */
+@media (max-width: 640px) {
+  /* ── Layout base ── */
+  .block-container {
+    padding: 0.75rem 0.8rem 2rem !important;
+  }
+
+  /* ── Header ── */
+  h1.dashboard-title {
+    font-size: 1.3rem !important;
+    letter-spacing: -0.02em !important;
+  }
+
+  /* ── Colunas do Streamlit: empilha tudo ── */
+  /* O Streamlit usa flexbox internamente; força wrap em telas pequenas */
+  [data-testid="stHorizontalBlock"] {
+    flex-wrap: wrap !important;
+    gap: 0.6rem !important;
+  }
+  [data-testid="stHorizontalBlock"] > div {
+    width: 100% !important;
+    min-width: 100% !important;
+    flex: 1 1 100% !important;
+  }
+
+  /* ── Métricas ── */
+  [data-testid="stMetric"] {
+    padding: 0.9rem 1rem !important;
+    border-radius: 16px !important;
+  }
+  [data-testid="stMetricValue"] {
+    font-size: 1.15rem !important;
+  }
+  [data-testid="stMetricLabel"] {
+    font-size: 0.6rem !important;
+  }
+
+  /* ── Gráficos ── */
+  .chart-card {
+    padding: 0.9rem 0.9rem 0.2rem !important;
+    border-radius: 16px !important;
+    margin-bottom: 0.5rem !important;
+  }
+  .chart-question {
+    font-size: 0.82rem !important;
+  }
+  .chart-context {
+    font-size: 0.62rem !important;
+  }
+
+  /* ── Narrative ── */
+  .narrative-card {
+    flex-direction: column !important;
+    padding: 1rem !important;
+    gap: 0.5rem !important;
+  }
+
+  /* ── Section header ── */
+  .section-header {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 0.2rem !important;
+  }
+  .section-header .subtitle {
+    margin-left: 0 !important;
+  }
+
+  /* ── Sidebar em mobile ── */
+  [data-testid="stSidebar"] .block-container {
+    padding: 1rem 0.9rem !important;
+  }
+
+  /* ── Botões touch-friendly ── */
+  .stButton button {
+    padding: 0.75rem 1.2rem !important;
+    font-size: 0.88rem !important;
+    min-height: 44px !important; /* padrão de toque iOS/Android */
+  }
+
+  /* ── Inputs touch-friendly ── */
+  .stTextInput input,
+  [data-baseweb="input"] input {
+    font-size: 16px !important; /* evita zoom automático no iOS */
+    min-height: 44px !important;
+  }
+  [data-baseweb="select"] {
+    min-height: 44px !important;
+  }
+
+  /* ── Status badge ── */
+  .status-badge {
+    font-size: 0.6rem !important;
+    padding: 0.25rem 0.7rem !important;
+  }
+
+  /* ── Login ── */
+  .login-orb { display: none; }
+  .login-card {
+    padding: 1.8rem 1.2rem !important;
+    border-radius: 18px !important;
+  }
+  .login-title { font-size: 1.4rem !important; }
+  .login-logo  { font-size: 2.8rem !important; }
+
+  /* ── Separador ── */
+  .clean-sep { margin: 0.8rem 0 !important; }
+
+  /* ── Desativa hover-transforms no touch ── */
+  .chart-card:hover,
+  [data-testid="stMetric"]:hover {
+    transform: none !important;
+    box-shadow: none !important;
+  }
+}
+
+/* ── Extra-pequeno (≤400px, ex: iPhone SE) ──────────────────── */
+@media (max-width: 400px) {
+  .block-container { padding: 0.5rem 0.6rem 1.5rem !important; }
+  h1.dashboard-title { font-size: 1.15rem !important; }
+  [data-testid="stMetricValue"] { font-size: 1rem !important; }
+  .chart-question { font-size: 0.78rem !important; }
+}
+
